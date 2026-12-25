@@ -22,7 +22,10 @@
     box.append(el('code', { textContent: cfg.install }), b); copy(b, cfg.install)
   } else box.append(el('p', {}, 'He’s not out yet. The line you paste goes here the day he is, and ', el('a', { href: cfg.x, textContent: '@ZonkoLGTM' }), ' will say so.'))
   const links = $('[data-links]')
-  if (cfg.windowsZip) links.append(el('a', { href: cfg.windowsZip, textContent: 'Installer for the Windows desktop app' }))
+  if (cfg.windowsZip) {
+    $('[data-windows]').hidden = false
+    $('[data-zip]').href = cfg.windowsZip
+  }
   if (cfg.source) links.append(el('a', { href: cfg.source, textContent: 'Read his code' }))
   const { live, ticker, address } = cfg.coin
   if (live && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
