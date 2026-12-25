@@ -35,6 +35,7 @@
     <h1>you already said yes <span>to that.</span></h1>
     <p>Zonko is a Claude Code plugin. Say yes to the same thing a few times and Claude stops asking you about it.</p>
     <a class="button" href="#install">Set up Zonko</a>
+    <p class="soon"><a href="#chrome">The Chrome extension</a> isn’t out yet. It’s coming soon.</p>
   </div>
   <div class="perch"><canvas id="zonko" width="880" height="720" role="img" aria-label="Zonko, a shiny black blob, asleep on the prompt"></canvas></div>
   <div class="slab ask" id="ask" role="group" aria-label="A pretend Claude Code prompt you can answer"></div>
@@ -92,6 +93,22 @@
   </ul>
 </section>
 
+<section id="chrome">
+  <h2>chrome extension: coming soon</h2>
+  <div class="how">
+    <div class="steps">
+      <p>He’s coming to claude.ai as a Chrome extension. It isn’t out yet, so you can’t install it today. The link goes here when it is.</p>
+      <p><b>He roams free.</b> When nothing’s going on, he crawls around the empty parts of the page on long sticky arms, and doesn’t stop on your text.</p>
+      <p><b>He tells you when a task is done.</b> Claude does the work. He gives a thumbs up when it finishes, and hops when it needs an answer from you. If that’s in another chat, click him and he takes you there.</p>
+      <p>He won’t press Allow there either.</p>
+    </div>
+    <figure>
+      <img class="roams" src="img/roams.webp" width="680" height="400" loading="lazy" alt="Zonko hanging in an empty page by seven long black arms">
+      <figcaption>A preview, on a sample page.</figcaption>
+    </figure>
+  </div>
+</section>
+
 <section id="small">
   <h2>small print, normal size</h2>
   <div class="prose">
@@ -100,7 +117,7 @@
     <p><b>You can take it back.</b> <code>/zonko</code> lists what he learned, with Undo next to each one. <code>/zonko undo all</code> clears the lot.</p>
     <p><b>Already have him?</b> To update, run <code>claude plugin marketplace update zonko</code>, then <code>claude plugin update zonko@zonko</code>.</p>
     <p><b>He can miss one.</b> He knows money, passwords, publishing and deleting by how those commands are usually written. An odd one could get past him. If a <code>package.json</code> script or a saved shell script changes, you get asked again, but he doesn’t watch the rest of your code, and a learned command runs whatever it says that day. Keep reading what you approve.</p>
-    <p><b>He lives in Claude Code.</b> Version <span data-needs></span> or later, on a computer: the terminal, VS Code, or the Code tab in the desktop app. In VS Code and the desktop app he sits above the message box and moves. In a terminal he’s a still picture inside <code>/zonko</code>. You won’t find him in ordinary Claude chats. So far he’s been used on Windows 11. Nobody has tried him on a Mac or Linux yet.</p>
+    <p><b>He lives in Claude Code.</b> Version <span data-needs></span> or later, on a computer: the terminal, VS Code, or the Code tab in the desktop app. In VS Code and the desktop app he sits above the message box and moves. In a terminal he’s a still picture inside <code>/zonko</code>. He isn’t in ordinary Claude chats yet. That’s what the <a href="#chrome">Chrome extension</a> is for. So far he’s been used on Windows 11. Nobody has tried him on a Mac or Linux yet.</p>
     <p><b>He tells nobody.</b> The only one he talks to is Claude, and only if you write him some standing answers in setup.</p>
   </div>
 </section>

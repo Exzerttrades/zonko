@@ -28,6 +28,7 @@ h1{text-wrap:balance;max-width:5.4em;font-size:clamp(52px,7vw,104px)}
 .pitch p{font-size:clamp(19px,1.55vw,22px);line-height:1.4;margin:24px 0 28px;max-width:23em;color:var(--soft)}
 .button{display:inline-block;background:var(--paper);color:var(--ink);font-weight:700;padding:14px 22px 15px;border-radius:14px;text-decoration:none;letter-spacing:-.015em}
 .button:hover{background:#fff;translate:0 -2px}
+.pitch .soon{font-size:17px;margin:18px 0 0;max-width:none}
 .slab{background:var(--paper);color:var(--ink);border-radius:26px}
 .perch{position:relative;height:0;z-index:1;pointer-events:none}
 #zonko{--w:min(62vw,880px,calc((100svh - 230px)*1.32));position:absolute;width:var(--w);aspect-ratio:880/720;left:calc(69% - var(--w)*.436);bottom:calc(var(--w)*-.112);transform-origin:44% 86%;animation:breathe 4.6s ease-in-out infinite}
@@ -59,6 +60,7 @@ section{padding:clamp(64px,8vw,116px) var(--side) 0}
 .panel>p:not(.opts){font-weight:500;color:#fff}.panel+figcaption+.panel{margin-top:28px}.panel ul{margin:4px 0 0;color:#c4cfdb}.panel li{padding-left:4ch;text-indent:-4ch}
 .opts{display:flex;flex-wrap:wrap;gap:8px 12px;margin:10px 0 20px}.opts:last-child{margin:14px 0 0}
 .opts span{background:#2b333f;padding:3px 11px}.opts span:nth-child(2),.opts span:only-child{background:var(--paper);color:var(--ink)}
+.roams{display:block;width:100%;height:auto;border-radius:26px}
 figcaption{font-size:16px;line-height:1.45;margin-top:14px;color:var(--soft);max-width:34em}
 
 .ledger li{display:grid;grid-template-columns:minmax(0,1.15fr) 58px minmax(0,1fr);gap:4px 26px;align-items:center;padding:9px 0}
@@ -91,3 +93,4 @@ footer img{display:block;width:min(74vw,860px);height:auto;margin:clamp(16px,3vw
   .panel{padding:20px;font-size:14.5px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}#zonko{animation:none}}
+@media(max-width:420px){nav{gap:16px;font-size:16px}.mark{font-size:31px}}
