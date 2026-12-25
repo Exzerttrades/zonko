@@ -63,7 +63,7 @@ figcaption{font-size:16px;line-height:1.45;margin-top:14px;color:var(--soft);max
 .ledger code{font-size:clamp(20px,2.7vw,36px);line-height:1.25;letter-spacing:-.05em}
 .ledger svg{width:58px;height:27px}
 .ledger p{color:var(--soft);font-size:20px;line-height:1.35}
-.ledger li:nth-child(4){margin-top:34px}
+.ledger li:nth-child(5){margin-top:34px}
 
 .prose{columns:2;column-gap:clamp(32px,6vw,96px)}
 .prose p{break-inside:avoid;margin-bottom:1.3em;max-width:34em;color:var(--soft)}.prose b{color:#fff}

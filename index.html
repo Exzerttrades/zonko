@@ -47,6 +47,7 @@
     <div class="steps">
       <p>Paste that into Claude Code and confirm. Start a new session and type <button class="inline" data-copy="/zonko" title="Copy"><code>/zonko</code></button>.</p>
       <p>He’ll ask how many yeses he should wait for. Pick one, press Start, and forget about him.</p>
+      <p>Don’t want to wait? Type <button class="inline" data-copy="/zonko start" title="Copy"><code>/zonko start</code></button> to see the tests, builds and scripts he found in your project. If the list looks right, <code>/zonko start yes</code> approves it in one go.</p>
       <p>When a pop-up comes, answer with a plain Yes. The “always allow” choice skips him, because Claude Code saves that rule itself.</p>
       <p>Stay in Manual or Accept edits mode (Shift+Tab in the terminal). In Auto mode Claude hardly asks, so he has nothing to learn from.</p>
       <p data-windows hidden>On Windows with only the Claude desktop app? <a data-zip href="#">Download the installer</a>, right-click it, choose Extract All, then double-click Install. Windows may warn that it doesn’t recognise it, because it isn’t signed.</p>
@@ -76,6 +77,7 @@
     <li><code>npm test</code><svg><use href="#shut"/></svg><p>Goes quiet after your last yes.</p></li>
     <li><code>npm test -- --watch</code><svg><use href="#shut"/></svg><p>Counted from zero. To him it’s a different command.</p></li>
     <li><code>edit src/app.ts</code><svg><use href="#shut"/></svg><p>That file goes quiet. The one next to it doesn’t.</p></li>
+    <li><code>bash scripts/check.sh</code><svg><use href="#shut"/></svg><p>Quiet, until someone changes the script. Then you get asked again.</p></li>
     <li><code>npm install left-pad</code><svg><use href="#hot"/></svg><p>Something new is coming in, so you get asked.</p></li>
     <li><code>npm test &amp;&amp; git push</code><svg><use href="#hot"/></svg><p>He saw the push.</p></li>
     <li><code>cat .env</code><svg><use href="#hot"/></svg><p>Your keys are in there.</p></li>
@@ -88,8 +90,8 @@
   <div class="prose">
     <p><b>He doesn’t press Allow.</b> You do. After enough yeses he writes one of Claude Code’s own rules into <code>.claude/settings.local.json</code>, for that project only. You can see it in <code>/permissions</code>.</p>
     <p><b>You can take it back.</b> <code>/zonko</code> lists what he learned, with Undo next to each one. <code>/zonko undo all</code> clears the lot.</p>
-    <p><b>He can miss one.</b> He knows money, passwords, publishing and deleting by how those commands are usually written. An odd one could get past him, and a command he’s learned runs whatever your code says that day. Keep reading what you approve.</p>
-    <p><b>He lives in Claude Code.</b> Version <span data-needs></span> or later, on a computer: the terminal, VS Code, or the Code tab in the desktop app. You won’t find him in ordinary Claude chats. So far he’s been used on Windows 11. Nobody has tried him on a Mac or Linux yet.</p>
+    <p><b>He can miss one.</b> He knows money, passwords, publishing and deleting by how those commands are usually written. An odd one could get past him. If a <code>package.json</code> script or a saved shell script changes, you get asked again, but he doesn’t watch the rest of your code, and a learned command runs whatever it says that day. Keep reading what you approve.</p>
+    <p><b>He lives in Claude Code.</b> Version <span data-needs></span> or later, on a computer: the terminal, VS Code, or the Code tab in the desktop app. In VS Code and the desktop app he sits above the message box and moves. In a terminal he’s a still picture inside <code>/zonko</code>. You won’t find him in ordinary Claude chats. So far he’s been used on Windows 11. Nobody has tried him on a Mac or Linux yet.</p>
     <p><b>He tells nobody.</b> The only one he talks to is Claude, and only if you write him some standing answers in setup.</p>
   </div>
 </section>
