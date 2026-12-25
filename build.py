@@ -17,6 +17,7 @@ def pack(name, folder):
     return hashlib.sha256((DIST / name).read_bytes()).hexdigest()
 
 
+(ROOT / 'README.md').write_text((ROOT / 'zonko/README.md').read_text())  # GitHub shows this one
 name = f"zonko-{manifest['version']}.zip"
 digest = pack(name, 'zonko')
 pack('zonko-windows.zip', 'windows')
