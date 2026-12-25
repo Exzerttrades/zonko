@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { clash, narrowRule, scriptName, sensitive } from '../hooks/classify.js'
+import { clash, narrowRule, runsFile, runsScript, sensitive } from '../hooks/classify.js'
 
 const cwd = 'C:\\Users\\me\\site'
 const rule = (tool: string, input: unknown, dir = cwd) => narrowRule(tool, input, dir)?.rule ?? null
@@ -28,9 +28,12 @@ test('never learns files that run as commands, or a command plus the file it run
 })
 
 test('finds the script behind a package command', async () => {
-  expect(scriptName('Bash', { command: 'npm run ship -- --now' })).toBe('ship')
-  expect(scriptName('PowerShell', { command: 'yarn test' })).toBe('test')
-  expect(scriptName('Bash', { command: 'node build.js' })).toBe(null)
+  expect(runsScript('npm run ship -- --now')).toEqual(['ship'])
+  expect(runsScript('yarn test && npm run lint')).toEqual(['test', 'lint'])
+  expect(runsScript('node build.js')).toEqual([])
+  expect(runsFile('node build.js && bash scripts/check.sh')).toEqual(['build.js', 'scripts/check.sh'])
+  expect(runsFile('powershell -ExecutionPolicy Bypass -File scripts/p.ps1')).toEqual(['scripts/p.ps1'])
+  expect(runsFile('./scripts/p.ps1')).toEqual(['scripts/p.ps1'])
 })
 
 test('never learns these', async () => {

@@ -39,6 +39,8 @@ const ROUTINE = [
   /^(npm|pnpm|yarn|bun)\s+(test|start|(run|run-script)\s+[\w:.-]+)(\s|$)/,
   /^(npm\s+(ci|install)|(pnpm|yarn|bun)\s+install)$/, // what the project already lists, never a new package
   /^(node|tsx|ts-node|python3?|py|ruby|php)\s+[\w./-]+\.(js|mjs|cjs|ts|py|rb|php)(\s|$)/,
+  /^((bash|sh)\s+|\.\/)[\w./-]+\.sh(\s|$)/,
+  /^((powershell|pwsh)(\.exe)?(\s+-NoProfile)?(\s+-ExecutionPolicy\s+Bypass)?\s+-File\s+|\.\/)[\w./-]+\.ps1(\s|$)/i,
   /^(python3?|py)\s+-m\s+(pytest|unittest|mypy|ruff|black)(\s|$)/,
   /^(jest|vitest|mocha|pytest|tsc|eslint|prettier|stylelint|ruff|black|mypy)(\s|$)/,
   /^(cargo\s+(build|test|check|clippy|fmt|run)|go\s+(build|test|vet|fmt)|dotnet\s+(build|test|run))(\s|$)/,
@@ -53,20 +55,19 @@ const MONEY_SITE = /bank|paypal|stripe|coinbase|binance|kraken|wallet|venmo|cash
 // Files whose contents run as commands. Learning one of these would make a learned command mean something new.
 const RUNS_THINGS = /(^|\/)(package(-lock)?\.json|Makefile|Dockerfile|Procfile|[^/]*\.(sh|bash|zsh|ps1|psm1|bat|cmd|ya?ml|toml))$/i
 
-// The package.json script a command starts, or null. Its text decides what the command really does.
-export function scriptName(tool, input) {
-  if (!isShell(tool)) return null
-  const command = String(input?.command ?? '')
-  const run = /\b(?:npm|pnpm|yarn|bun)\s+(?:run|run-script)\s+([\w:.-]+)/i.exec(command)
-  if (run) return run[1]
-  const short = /\b(?:npm|pnpm|yarn|bun)\s+(test|t|start|stop|restart)\b/i.exec(command)
-  return short ? short[1].replace(/^t$/i, 'test') : null
+// The package.json scripts a command starts, such as "check" in "npm run check".
+export function runsScript(command) {
+  const names = [...command.matchAll(/\b(?:npm|pnpm|yarn|bun)\s+(?:(?:run|run-script)\s+([\w:.-]+)|(test|t|start|stop|restart)\b)/gi)]
+  return [...new Set(names.map((m) => m[1] ?? m[2].toLowerCase().replace(/^t$/, 'test')))]
 }
 
-// The project file a command runs, such as build.js in "node build.js", or null.
-export function programFile(tool, input) {
-  if (!isShell(tool)) return null
-  return /\b(?:node|tsx|ts-node|python3?|py|ruby|php)\s+([\w./-]+\.(?:js|mjs|cjs|ts|py|rb|php))\b/.exec(String(input?.command ?? ''))?.[1] ?? null
+// The project files a command runs, such as scripts/check.sh in "bash scripts/check.sh".
+export function runsFile(command) {
+  const files = [
+    ...command.matchAll(/\b(?:node|tsx|ts-node|python3?|py|ruby|php|bash|sh|(?:powershell|pwsh)(?:\.exe)?(?:\s+-\w+(?:\s+Bypass)?)*?\s+-File)\s+["']?([\w./-]+\.(?:js|mjs|cjs|ts|py|rb|php|sh|ps1))\b/gi),
+    ...command.matchAll(/(?:^|[\s;&|("'])((?:\.\/)[\w./-]+\.(?:sh|ps1))\b/gim),
+  ]
+  return [...new Set(files.map((m) => m[1].replace(/^\.\//, '')))]
 }
 
 // Signs that a program deletes, pays, publishes, reads secrets or starts other programs.

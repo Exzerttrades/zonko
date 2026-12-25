@@ -1,7 +1,8 @@
 import { ANSWERS, answersText } from './answers.js'
 import { canMove, character } from './character.js'
-import { ALWAYS, clash, DOES_MORE, narrowRule, programFile, scriptName, sensitive } from './classify.js'
-import { headStart, scriptText, START } from './headstart.js'
+import { ALWAYS, clash, narrowRule } from './classify.js'
+import { headStart, START } from './headstart.js'
+import { behind } from './scripts.js'
 
 const PANE = 'zonko'
 const TIMES = [[1, 'Once'], [2, 'Twice'], [3, 'Three times']]
@@ -17,17 +18,18 @@ const LEARNING_MODES = ['default', 'acceptEdits']
 
 let setup = null // { level, times, always: { money: true, ... }, start: { checks, docs }, answers: { small: true, ... }, own: [text] } once the person has pressed Start
 let draft = { level: null, times: null, start: { ...LEVELS.new.start }, answers: {}, own: [], always: Object.fromEntries(ALWAYS.map((a) => [a.id, true])) }
-let learned = [] // [{ rules, label, cwd, scripts }], scripts being the package.json text that was allowed
+let learned = [] // [{ rules, label, cwd, texts }], texts being what each script or file said when it was allowed
 let here = '' // the project this session is in
 let told = '' // the standing answers Claude was last given in this session
 let more = false // whether setup shows the head start and standing answers
 let offer = null // the head start waiting for a yes in this project
+let skipped = new Set() // labels in that offer the person has unticked
 let news = null // the rule just learned, shown above the prompt until dismissed
 let mood = 'waiting' // which movement the character shows: waiting, notice, count, learned or alert
 let play = 0 // goes up with each new moment
 let rest = null // the timer that takes him back to waiting
 const REST_AFTER = 6000
-const calls = new Map() // tool_use_id -> { tool, input, group, asked, cwd }
+const calls = new Map() // tool_use_id -> { tool, input, group, entries, asked, cwd }
 
 const target = (input) => input?.command ?? input?.file_path ?? input?.notebook_path ?? input?.url ?? input?.query ?? JSON.stringify(input)
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
@@ -72,45 +74,34 @@ async function editRules($, cwd, change) {
   await $.fs.write(path, `${JSON.stringify(result, null, 2)}\n`)
 }
 
-// "npm run ship" and "node tidy.js" say nothing about what they do, so read what's behind them.
-// Returns an always-ask group, null when nothing stands out, or 'unsure', which keeps asking but isn't in a group.
-async function groupOf($, tool, input) {
-  const group = sensitive(tool, input)
-  if (group) return group
-  const name = scriptName(tool, input)
-  let text = ''
-  try {
-    if (name) {
-      const scripts = JSON.parse(await $.fs.read('package.json')).scripts ?? {}
-      const lines = [`pre${name}`, name, `post${name}`].map((key) => scripts[key]).filter(Boolean).map(String)
-      if (!scripts[name]) return 'unsure'
-      for (const command of lines) {
-        const found = sensitive('Bash', { command })
-        if (found) return found
-        // A script that starts another script would need following further than this does.
-        if (scriptName('Bash', { command })) return 'unsure'
-        const file = programFile('Bash', { command })
-        if (file) text += await $.fs.read(file)
-      }
-    } else {
-      const file = programFile(tool, input)
-      if (file) text = await $.fs.read(file)
-    }
-  } catch {
-    return 'unsure'
-  }
-  return DOES_MORE.test(text) ? 'unsure' : null
-}
-
-// True when a learned command starts a package.json script whose text isn't what the person allowed.
-async function changedSince($, tool, input) {
-  const name = scriptName(tool, input)
-  const item = name && learned.find((l) => l.cwd === here && l.scripts && Object.hasOwn(l.scripts, name))
-  return Boolean(item) && item.scripts[name] !== (await scriptText($, name))
+// True when a learned command starts a script or file whose text isn't what the person allowed.
+function changedSince(entries) {
+  return Object.entries(entries).some(([key, text]) => learned.some((l) => l.cwd === here && l.texts && Object.hasOwn(l.texts, key) && l.texts[key] !== text))
 }
 
 async function loadLearned($) {
   learned = (await $.store.get('learned')) ?? []
+}
+
+// Up to 0.8, an item held only the package.json lines it was allowed with. Give it the full text if those lines still match.
+async function bringUpToDate($) {
+  await loadLearned($)
+  if (!learned.some((l) => l.cwd === here && l.scripts)) return
+  const items = []
+  for (const { scripts, ...item } of learned.map((l) => (l.cwd === here ? l : { ...l, scripts: undefined, kept: l.scripts }))) {
+    const { kept, ...rest } = item
+    if (!scripts) { items.push(kept ? { ...rest, scripts: kept } : rest); continue }
+    const texts = {}
+    for (const [name, lines] of Object.entries(scripts)) {
+      const key = `script:${name}`
+      const now = (await behind($, 'Bash', { command: `npm run ${name}` })).entries[key]
+      const before = JSON.stringify((JSON.parse(lines) ?? []).map((line) => line ?? ''))
+      texts[key] = now.startsWith(`\n${key} ${before}`) ? now : 'changed'
+    }
+    items.push({ ...rest, texts })
+  }
+  learned = items
+  await $.store.set('learned', learned)
 }
 
 // A person can also take a rule out in /permissions or by editing the file. Then it's no longer learned,
@@ -136,19 +127,32 @@ async function dropRemoved($, cwd) {
   for (const rule of gone) await $.store.delete(countKey(cwd, rule))
 }
 
-async function approved($, { rule, label }, cwd, input) {
+async function approved($, { rule, label }, cwd, texts) {
   await dropRemoved($, cwd)
-  if (rulesIn(cwd).includes(rule) || clash(rule, rulesIn(cwd))) return
+  // A learned script that has changed starts again from zero, and is learned again with its new text.
+  const known = learned.find((l) => l.cwd === cwd && rulesOf(l).includes(rule))
+  if (known ? !changedSince(texts) : clash(rule, rulesIn(cwd))) return
   const key = countKey(cwd, rule)
-  const before = (await $.store.get(key)) ?? 0
-  if (before === 'never') return
-  const count = before + 1
+  const saved = (await $.store.get(key)) ?? 0
+  if (saved === 'never') return
+  // Yeses only add up while the script says the same thing. Before 0.9 only the number was saved.
+  const before = typeof saved === 'number' ? { count: Object.keys(texts).length ? 0 : saved } : saved
+  const count = (same(before.texts ?? {}, texts) ? before.count : 0) + 1
   if (count < setup.times) {
-    await $.store.set(key, count)
+    await $.store.set(key, { count, texts })
     react($, setup.times === 3 && count === 2 ? 'count' : 'notice')
     const left = setup.times - count
     $.ui.log(`You allowed ${label}. ${left === 1 ? 'Once more' : 'Twice more'} and I'll stop asking about it here.`)
     $.ui.invalidate('ui.render')
+    return
+  }
+  if (known) {
+    // Every item that knew the old text gets the new one, or it would keep asking.
+    learned = learned.map((l) => (l.cwd === cwd && l.texts ? { ...l, texts: Object.fromEntries(Object.entries(l.texts).map(([k, v]) => [k, texts[k] ?? v])) } : l))
+    await $.store.set('learned', learned)
+    await $.store.delete(key)
+    react($, 'learned')
+    $.ui.log(`Zonko: "looks good to me". Claude won't ask about the new version of ${label}.`)
     return
   }
   try {
@@ -157,8 +161,7 @@ async function approved($, { rule, label }, cwd, input) {
     $.ui.toast(`I couldn't save that rule, so Claude will keep asking. ${error.message}`)
     return
   }
-  const name = scriptName(rule.split('(')[0], input)
-  news = { rules: [rule], label, cwd, ...(name && { scripts: { [name]: await scriptText($, name) } }) }
+  news = { rules: [rule], label, cwd, texts }
   react($, 'learned')
   learned = [...learned, news]
   await $.store.set('learned', learned)
@@ -186,17 +189,21 @@ async function undo($, item) {
 }
 
 // Each project gets its own yes. A project someone just downloaded could call anything "test".
-async function makeOffer($) {
+// It's offered once by itself. After that, "/zonko start" or the button in /zonko looks again.
+async function makeOffer($, asked = false) {
   offer = null
-  if (!setup?.start || !here || (await $.store.get(startKey(here)))) return
-  const items = await headStart($, here, setup.start)
+  skipped = new Set()
+  if (!setup || !here || (!asked && (!setup.start || (await $.store.get(startKey(here)))))) return
+  const known = rulesIn(here)
+  const picked = asked ? { checks: true, docs: Boolean(setup.start?.docs) } : setup.start
+  const items = (await headStart($, here, picked)).filter((item) => item.rules.some((r) => !known.includes(r) && !clash(r, known)))
   if (items.length) offer = items
 }
 
 async function answerOffer($, yes) {
-  const items = offer
-  if (!items) return false
-  if (yes) {
+  if (!offer) return false
+  const items = offer.filter((item) => !skipped.has(item.label))
+  if (yes && items.length) {
     const rules = items.flatMap((item) => item.rules)
     try {
       await editRules($, here, (allow) => [...allow, ...rules.filter((r) => !allow.includes(r))])
@@ -258,7 +265,13 @@ async function typed($, words, args) {
     else if (text) await start($, { ...draft, own: [...draft.own, text] })
     return answersText(setup.answers ?? {}, setup.own ?? []) || 'No standing answers. Add one like this: /zonko answer Use TypeScript for new files.'
   }
-  if (word === 'start') return (await answerOffer($, true)) ? listText() : 'There is no head start waiting in this project.'
+  if (word === 'start') {
+    if (which === 'yes') return (await answerOffer($, true)) ? listText() : 'Type /zonko start first, to see what it would allow.'
+    if (!setup) return statusText()
+    await makeOffer($, true)
+    $.ui.invalidate('ui.render')
+    return offer ? `Routine work I found in this project:\n${offer.map((i) => `- ${i.label}`).join('\n')}\nType /zonko start yes and Claude stops asking about these here.` : 'I found no new routine work in this project.'
+  }
   if (word === 'list') return listText()
   if (word === 'show') {
     show($)
@@ -290,6 +303,7 @@ export function register(on) {
     if (setup) draft = { ...draft, ...structuredClone(setup) }
     here = e.cwd ?? ''
     told = ''
+    await bringUpToDate($)
     await dropRemoved($, here)
     await makeOffer($)
     await $.command.register({ name: 'zonko', description: 'See what Claude no longer asks about, undo it, or change the setup', immediate: true })
@@ -323,11 +337,11 @@ export function register(on) {
   // Claude Code decides first. The always-ask groups can only be made stricter here, never looser.
   on('tool.check', async ($, e, next) => {
     const verdict = await next(e)
+    const { group, entries } = await behind($, e.tool, e.input)
     // Learned rules outlive turning this off, so their check does too.
-    const changed = verdict.decision === 'allow' && (await changedSince($, e.tool, e.input))
+    const changed = verdict.decision === 'allow' && changedSince(entries)
     if (!setup) return changed ? CHANGED : verdict
-    const group = await groupOf($, e.tool, e.input)
-    if (e.tool_use_id) calls.set(e.tool_use_id, { tool: e.tool, input: e.input, group, asked: false })
+    if (e.tool_use_id) calls.set(e.tool_use_id, { tool: e.tool, input: e.input, group, entries, asked: false })
     // Looking at release notes isn't releasing. Reading a password file still counts.
     const harmless = e.isReadOnly && group !== 'secrets'
     if (!setup.always[group] || harmless || verdict.decision === 'deny') return changed ? CHANGED : verdict
@@ -356,7 +370,7 @@ export function register(on) {
     // A no comes back as an error too, so only something that ran and worked counts as a yes.
     if (setup && call?.asked && !call.group && !result.deny && !result.isError) {
       const found = narrowRule(call.tool, call.input, call.cwd)
-      if (found) await approved($, found, call.cwd, call.input)
+      if (found) await approved($, found, call.cwd, call.entries)
     }
     return result
   })
@@ -370,8 +384,9 @@ export function register(on) {
       ? []
       : setup && !news
       ? [
-          Text({ children: [`Head start for this project: ${offer.map((i) => i.label).join(', and ')}. Stop asking about these?`] }),
+          Text({ children: [`Routine work in this project: ${offer[0].label}${offer.length > 1 ? `, and ${offer.length - 1} more` : ''}. Stop asking about ${offer.length > 1 ? 'these' : 'this'}?`] }),
           Button({ key: 'offer-yes', variant: 'primary', label: 'Yes, in this project', onPress: () => answerOffer($, true) }),
+          Button({ key: 'offer-list', label: 'See the list', onPress: () => openPane($) }),
           Button({ key: 'offer-no', label: 'Not here', onPress: () => answerOffer($, false) }),
         ]
       : setup
@@ -461,6 +476,20 @@ export function register(on) {
         },
       }),
     ]
+    const offerRows = !setup
+      ? []
+      : offer
+      ? [
+          head('Routine work in this project'),
+          ...offer.map((item, i) => Button({
+            key: `offer-${i}`, plain: true, label: `${skipped.has(item.label) ? '[ ]' : '[x]'} ${item.label}`,
+            onPress: () => { if (!skipped.delete(item.label)) skipped.add(item.label); redraw() },
+          })),
+          Button({ key: 'offer-all', variant: 'primary', label: 'Stop asking about these here', onPress: () => answerOffer($, true) }),
+          Text({ dimColor: true, children: ['If one of these scripts changes, Claude asks again.'] }),
+          gap(),
+        ]
+      : [Button({ key: 'offer-find', label: "Find this project's routine work", onPress: async () => { await makeOffer($, true); if (!offer) $.ui.toast('I found nothing new.'); redraw() } }), gap()]
     const listRows = setup
       ? [
           gap(),
@@ -476,6 +505,6 @@ export function register(on) {
         ]
       : []
     const picture = await character($, e, mood, play, 16, 6)
-    return Box({ flexDirection: 'column', children: [...(picture ? [picture] : []), ...setupRows, ...listRows] })
+    return Box({ flexDirection: 'column', children: [...(picture ? [picture] : []), ...offerRows, ...setupRows, ...listRows] })
   })
 }

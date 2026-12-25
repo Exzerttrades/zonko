@@ -36,7 +36,7 @@ It needs Claude Code 2.1.292 or later (`claude --version`) and runs on your comp
 | :- | :- |
 | `/zonko once`, `twice` or `three` | Turns it on, with that many approvals before it learns |
 | `/zonko daily` or `new` | Starting settings for someone who uses Claude Code most days, or is new to it |
-| `/zonko start` | Accepts the head start offered in this project |
+| `/zonko start` | Lists the routine work it found in this project. `/zonko start yes` stops Claude asking about it |
 | `/zonko answer Use TypeScript for new files` | Saves a standing answer of your own. `answer` alone shows them, `answer clear` removes them all |
 | `/zonko list` | Shows what it learned |
 | `/zonko show` | Zonko plays through his movements |
@@ -54,7 +54,11 @@ It needs Claude Code 2.1.292 or later (`claude --version`) and runs on your comp
 
 ## The head start
 
-If you tick it in setup, each project gets one offer: stop asking about this project's own tests, builds and checks, and about reading twelve well-known docs sites. Nothing is allowed until you say yes in that project. If a `package.json` script changes after you allowed it, Claude asks again.
+`/zonko` can look for a project's routine work: its own tests, builds and checks, shell scripts in its `scripts` folder, and, if you tick it, twelve well-known docs sites. You see the list, untick what you don't want, and approve the rest in one go. If you tick the head start in setup, each project offers this once by itself.
+
+## Scripts
+
+Zonko reads what a command starts: the `package.json` script, the shell script, and whatever those start in turn. If any of it touches money, passwords and keys, publishing or deleting, or he can't tell, Claude keeps asking. If the text changes after you allowed it, Claude asks again, and the new version has to be learned like the first. He doesn't notice a change in another file that a Node or Python program loads.
 
 How well you know Claude Code only fills in the starting choices. It never unlocks the four groups below.
 

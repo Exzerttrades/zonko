@@ -1,8 +1,9 @@
 // The head start: routine things a person can allow in one go for the project they're in.
-import { narrowRule, scriptName, sensitive } from './classify.js'
+import { narrowRule, sensitive } from './classify.js'
+import { behind } from './scripts.js'
 
 export const START = [
-  { id: 'checks', title: "This project's own tests, builds and checks" },
+  { id: 'checks', title: "This project's own tests, builds, checks and saved scripts" },
   { id: 'docs', title: 'Reading well-known docs sites' },
 ]
 
@@ -29,35 +30,34 @@ async function commandsHere($) {
     }
   }
   if ((await has('pytest.ini')) || (await has('pyproject.toml'))) commands.push('pytest', 'python -m pytest')
+  if (await has('tsconfig.json')) commands.push('npx tsc --noEmit')
+  for (const file of await savedScripts($)) commands.push(...(file.endsWith('.ps1') ? [`./${file}`, `powershell -ExecutionPolicy Bypass -File ${file}`] : [`bash ${file}`, `./${file}`]))
   if (await has('Cargo.toml')) commands.push('cargo check', 'cargo build', 'cargo test', 'cargo clippy')
   if (await has('go.mod')) commands.push('go build ./...', 'go test ./...', 'go vet ./...')
   return commands
 }
 
-// What the head start would allow in this project: [{ label, rules, scripts }]
+// Shell scripts in the project's scripts folder. Each one is read before it's offered.
+async function savedScripts($) {
+  try {
+    return (await $.fs.list('scripts')).map((f) => `scripts/${f.name ?? f}`).filter((f) => /^scripts\/[\w.-]+\.(sh|ps1)$/.test(f)).slice(0, 10)
+  } catch {
+    return []
+  }
+}
+
+// What the head start would allow in this project: [{ label, rules, texts }], one for each command
 export async function headStart($, cwd, picked) {
   const items = []
   if (picked.checks) {
     let commands = []
     try { commands = await commandsHere($) } catch { /* an unreadable package.json gets no head start */ }
-    const rules = commands.flatMap((command) => ['Bash', 'PowerShell'].map((tool) => narrowRule(tool, { command }, cwd)?.rule)).filter(Boolean)
-    const scripts = {}
     for (const command of commands) {
-      const name = scriptName('Bash', { command })
-      if (name) scripts[name] = await scriptText($, name)
+      const { group, entries } = await behind($, 'Bash', { command })
+      const rules = ['Bash', 'PowerShell'].map((tool) => narrowRule(tool, { command }, cwd)?.rule).filter(Boolean)
+      if (!group && rules.length) items.push({ label: `running "${command}"`, rules, texts: entries })
     }
-    if (rules.length) items.push({ label: `running ${commands.join(', ')}`, rules, scripts })
   }
   if (picked.docs) items.push({ label: `reading ${DOCS.length} docs sites, such as ${DOCS[0]}`, rules: DOCS.map((site) => `WebFetch(domain:${site})`) })
   return items
-}
-
-// The text of a package.json script with whatever runs before and after it, or null when it can't be read.
-export async function scriptText($, name) {
-  try {
-    const scripts = JSON.parse(await $.fs.read('package.json')).scripts ?? {}
-    return JSON.stringify([`pre${name}`, name, `post${name}`].map((key) => scripts[key] ?? null))
-  } catch {
-    return null
-  }
 }

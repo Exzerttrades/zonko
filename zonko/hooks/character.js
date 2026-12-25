@@ -10,7 +10,9 @@ async function load($, path, options) {
   return files.get(path)
 }
 
-export const canMove = ($, e) => Boolean($.ui.resolve(e).Svg)
+export function canMove($, e) {
+  return Boolean($.ui.resolve(e).Svg)
+}
 
 // `play` goes up by one for each new moment, so the same movement starts over instead of resting on its last frame.
 export async function character($, e, mood, play, columns, rows) {
