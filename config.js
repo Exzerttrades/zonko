@@ -8,5 +8,5 @@ window.ZONKO = {
   needs: '2.1.292',
   x: 'https://x.com/ZonkoLGTM',
   // The coin section stays hidden until live is true AND the address looks real.
-  coin: { live: false, ticker: '', address: '' },
+  coin: { live: true, ticker: '$ZONKO', address: 'GE64hKok6XZBTXvqeTC9qTBaxrhmU6mqbKXnzeUMpump' },
 }

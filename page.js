@@ -29,7 +29,7 @@
   if (cfg.source) links.append(el('a', { href: cfg.source, textContent: 'Read his code' }))
   const { live, ticker, address } = cfg.coin
   if (live && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
-    $('#coin').hidden = false
+    $('#coin').hidden = $('[data-coin]').hidden = false
     $('[data-ticker]').textContent = ticker
     $('[data-address]').textContent = address
     copy($('[data-copy-address]'), address)
