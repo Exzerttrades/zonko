@@ -10,8 +10,8 @@
       "description": "Learns what you allow. Approve the same safe thing once, twice or three times and Claude Code stops asking about it in that project. Money, passwords, publishing and deleting keep asking.",
       "source": {
         "source": "archive",
-        "url": "https://raw.githubusercontent.com/Exzerttrades/zonko/main/dist/zonko-0.9.0.zip",
-        "sha256": "53fb167ffda7a497e26fee617e1eb3cb053c0b231bc9aa4acb074842c714e727"
+        "url": "https://raw.githubusercontent.com/Exzerttrades/zonko/main/dist/zonko-0.9.1.zip",
+        "sha256": "bb6735121fc52198bb4a1196f6a085bbead62faf3dfc60e06bb7e34057f82073"
       }
     }
   ]
