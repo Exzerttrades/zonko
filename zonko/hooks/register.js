@@ -1,5 +1,5 @@
 import { ANSWERS, answersText } from './answers.js'
-import { character } from './character.js'
+import { canMove, character } from './character.js'
 import { ALWAYS, clash, DOES_MORE, narrowRule, programFile, scriptName, sensitive } from './classify.js'
 import { headStart, scriptText, START } from './headstart.js'
 
@@ -23,7 +23,10 @@ let told = '' // the standing answers Claude was last given in this session
 let more = false // whether setup shows the head start and standing answers
 let offer = null // the head start waiting for a yes in this project
 let news = null // the rule just learned, shown above the prompt until dismissed
-let mood = 'waiting' // which picture the character shows: waiting, notice, count, learned or alert
+let mood = 'waiting' // which movement the character shows: waiting, notice, count, learned or alert
+let play = 0 // goes up with each new moment
+let rest = null // the timer that takes him back to waiting
+const REST_AFTER = 6000
 const calls = new Map() // tool_use_id -> { tool, input, group, asked, cwd }
 
 const target = (input) => input?.command ?? input?.file_path ?? input?.notebook_path ?? input?.url ?? input?.query ?? JSON.stringify(input)
@@ -32,6 +35,24 @@ const rulesOf = (item) => item.rules ?? [item.rule] // version 0.3 saved one rul
 const rulesIn = (cwd) => learned.filter((l) => l.cwd === cwd).flatMap(rulesOf)
 const startKey = (cwd) => `start:${cwd}`
 const countKey = (cwd, rule) => `count:${cwd}|${rule}`
+// He reacts, then goes back to waiting.
+function react($, next) {
+  mood = next
+  play += 1
+  rest?.cancel()
+  rest = $.clock.after(REST_AFTER, () => {
+    mood = 'waiting'
+    $.ui.invalidate('ui.render')
+  })
+  $.ui.invalidate('ui.render')
+}
+
+// "/zonko show" plays each movement in turn.
+function show($, [next, ...later] = ['notice', 'count', 'learned', 'alert']) {
+  react($, next)
+  if (later.length) $.clock.after(3000, () => show($, later))
+}
+
 const settingsPath = (cwd) => `${cwd.replace(/\\/g, '/').replace(/\/$/, '')}/.claude/settings.local.json`
 
 // Rules are saved in Claude Code's own per-project settings file, so Claude Code enforces them
@@ -124,7 +145,7 @@ async function approved($, { rule, label }, cwd, input) {
   const count = before + 1
   if (count < setup.times) {
     await $.store.set(key, count)
-    mood = setup.times === 3 && count === 2 ? 'count' : 'notice'
+    react($, setup.times === 3 && count === 2 ? 'count' : 'notice')
     const left = setup.times - count
     $.ui.log(`You allowed ${label}. ${left === 1 ? 'Once more' : 'Twice more'} and I'll stop asking about it here.`)
     $.ui.invalidate('ui.render')
@@ -138,7 +159,7 @@ async function approved($, { rule, label }, cwd, input) {
   }
   const name = scriptName(rule.split('(')[0], input)
   news = { rules: [rule], label, cwd, ...(name && { scripts: { [name]: await scriptText($, name) } }) }
-  mood = 'learned'
+  react($, 'learned')
   learned = [...learned, news]
   await $.store.set('learned', learned)
   await $.store.delete(key)
@@ -158,7 +179,7 @@ async function undo($, item) {
   await $.store.set('learned', learned)
   for (const rule of rulesOf(item)) await $.store.set(countKey(item.cwd, rule), 'never')
   if (news && news.cwd === item.cwd && same(rulesOf(news), rulesOf(item))) news = null
-  mood = 'notice'
+  react($, 'notice')
   $.ui.log(`Taken back. Claude will ask about ${item.label} from now on.`)
   $.ui.invalidate('ui.render')
   return true
@@ -186,7 +207,7 @@ async function answerOffer($, yes) {
     await loadLearned($)
     learned = [...learned, ...items.map((item) => ({ ...item, cwd: here }))]
     await $.store.set('learned', learned)
-    mood = 'learned'
+    react($, 'learned')
     $.ui.log(`Zonko: "looks good to me". In this project Claude won't ask about ${items.map((i) => i.label).join(', or ')}. Undo it any time with /zonko.`)
   }
   await $.store.set(startKey(here), yes ? 'yes' : 'no')
@@ -239,6 +260,10 @@ async function typed($, words, args) {
   }
   if (word === 'start') return (await answerOffer($, true)) ? listText() : 'There is no head start waiting in this project.'
   if (word === 'list') return listText()
+  if (word === 'show') {
+    show($)
+    return 'Zonko is showing what he does.'
+  }
   if (word === 'off') {
     setup = null
     news = null
@@ -254,7 +279,7 @@ async function typed($, words, args) {
     for (const item of items) if (await undo($, item)) done += 1
     return `Took back ${done} of ${items.length}.`
   }
-  return 'Try /zonko once, twice, three, new, daily, start, answer, list, undo 1, undo all or off.'
+  return 'Try /zonko once, twice, three, new, daily, start, answer, list, show, undo 1, undo all or off.'
 }
 
 const openPane = ($) => $.ui.open({ id: PANE, title: 'Zonko', focus: true, closeOnEscape: true, rows: 30 })
@@ -306,7 +331,7 @@ export function register(on) {
     // Looking at release notes isn't releasing. Reading a password file still counts.
     const harmless = e.isReadOnly && group !== 'secrets'
     if (!setup.always[group] || harmless || verdict.decision === 'deny') return changed ? CHANGED : verdict
-    mood = 'alert'
+    react($, 'alert')
     // An ask from here goes to the person even in Auto mode, where Claude Code would otherwise settle its own asks.
     return { decision: 'ask', reason: `${ALWAYS.find((a) => a.id === group).title}: you chose to always be asked` }
   }).catch(async ($, e, next) => {
@@ -338,9 +363,12 @@ export function register(on) {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const below = await next(e)
-    if (setup && !news && !offer) return below
+    const quiet = setup && !news && !offer
+    if (quiet && (setup.hidden || e.props.hasSurvey || !canMove($, e))) return below
     const { Box, Text, Button } = $.ui.resolve(e)
-    const row = setup && !news
+    const row = quiet
+      ? []
+      : setup && !news
       ? [
           Text({ children: [`Head start for this project: ${offer.map((i) => i.label).join(', and ')}. Stop asking about these?`] }),
           Button({ key: 'offer-yes', variant: 'primary', label: 'Yes, in this project', onPress: () => answerOffer($, true) }),
@@ -356,7 +384,7 @@ export function register(on) {
           Text({ children: ['Zonko is off until you set it up.'] }),
           Button({ key: 'open-setup', label: 'Set it up', onPress: () => openPane($) }),
         ]
-    const picture = await character($, e, news ? 'learned' : 'waiting', 10, 4)
+    const picture = await character($, e, mood, play, 10, 4)
     const mine = Box({ flexDirection: 'row', columnGap: 2, flexWrap: 'wrap', children: picture ? [picture, ...row] : row })
     return below ? Box({ flexDirection: 'column', children: [below, mine] }) : mine
   })
@@ -420,6 +448,11 @@ export function register(on) {
       ] : []),
       gap(),
       Button({
+        key: 'hidden', plain: true, label: `${draft.hidden ? '[ ]' : '[x]'} Show Zonko above the message box`,
+        onPress: () => { draft.hidden = !draft.hidden; redraw() },
+      }),
+      gap(),
+      Button({
         key: 'save', variant: 'primary', label: setup ? 'Save changes' : 'Start',
         onPress: async () => {
           if (!draft.times) { $.ui.toast('Pick once, twice or three times first.'); return }
@@ -442,7 +475,7 @@ export function register(on) {
           })),
         ]
       : []
-    const picture = await character($, e, mood, 16, 6)
+    const picture = await character($, e, mood, play, 16, 6)
     return Box({ flexDirection: 'column', children: [...(picture ? [picture] : []), ...setupRows, ...listRows] })
   })
 }

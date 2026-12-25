@@ -1,15 +1,25 @@
-// The character. Put a transparent PNG for each mood in the plugin's art folder and it appears:
-// waiting.png, notice.png, count.png (two dots of three), learned.png, alert.png. With no picture, nothing is drawn.
+// The character. motion/<mood>.svg moves by itself, in the desktop app and VS Code. A terminal gets the still art/<mood>.png.
 const WORDS = { waiting: 'Waiting', notice: 'Noted', count: 'Two of three', learned: '"looks good to me"', alert: 'You decide this one' }
-const pictures = new Map()
+const files = new Map()
 
-export async function character($, e, mood, columns, rows) {
-  const { Image } = $.ui.resolve(e)
-  if (!Image) return null
-  if (!pictures.has(mood)) {
-    const path = `${$.plugin.root}/art/${mood}.png`
-    pictures.set(mood, (await $.fs.exists(path)) ? (await $.fs.read(path, { as: 'bytes' })).base64 : null)
+async function load($, path, options) {
+  if (!files.has(path)) {
+    const full = `${$.plugin.root}/${path}`
+    files.set(path, (await $.fs.exists(full)) ? await $.fs.read(full, options) : null)
   }
-  const png = pictures.get(mood)
-  return png ? Image({ key: 'character', source: { png }, columns, rows, alt: WORDS[mood] }) : null
+  return files.get(path)
+}
+
+export const canMove = ($, e) => Boolean($.ui.resolve(e).Svg)
+
+// `play` goes up by one for each new moment, so the same movement starts over instead of resting on its last frame.
+export async function character($, e, mood, play, columns, rows) {
+  const { Image, Svg } = $.ui.resolve(e)
+  const moving = Svg && (await load($, `motion/${mood}.svg`))
+  if (moving) {
+    const source = moving.replace('id="zonko"', `id="zonko-${play}"`)
+    return Svg({ source, alt: WORDS[mood], width: columns * 8, height: columns * 6, isInteractive: true })
+  }
+  const still = Image && (await load($, `art/${mood}.png`, { as: 'bytes' }))
+  return still ? Image({ key: 'character', source: { png: still.base64 }, columns, rows, alt: WORDS[mood] }) : null
 }

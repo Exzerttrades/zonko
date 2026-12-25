@@ -39,6 +39,7 @@ It needs Claude Code 2.1.292 or later (`claude --version`) and runs on your comp
 | `/zonko start` | Accepts the head start offered in this project |
 | `/zonko answer Use TypeScript for new files` | Saves a standing answer of your own. `answer` alone shows them, `answer clear` removes them all |
 | `/zonko list` | Shows what it learned |
+| `/zonko show` | Zonko plays through his movements |
 | `/zonko undo 1` or `undo all` | Takes back one thing, or everything |
 | `/zonko off` | Stops learning. What it already learned stays until you undo it |
 
@@ -47,6 +48,7 @@ It needs Claude Code 2.1.292 or later (`claude --version`) and runs on your comp
 - Counts only requests you were shown, said yes to, and that worked. Choosing Claude's own "always allow" option skips the counting, because Claude saves that rule itself.
 - Saves an exact rule: that one command, that one file, or reading that one website. A different command still asks.
 - Tells you each time it learns something, with an Undo button.
+- Zonko sits above the message box in the desktop app and VS Code, and reacts as he counts, learns or asks. Untick him in `/zonko` if you'd rather not see him. In a terminal he's a still picture inside `/zonko`, where the terminal can show pictures.
 - Keeps rules in the project's `.claude/settings.local.json`, so Claude Code itself enforces them and shows them in `/permissions`. Take one out there and Zonko forgets it too.
 - Sends nothing to anyone but Claude. Claude gets your standing answers, if you set any.
 
