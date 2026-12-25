@@ -231,6 +231,11 @@ async function start($, choice) {
   $.ui.invalidate('ui.render')
 }
 
+async function begin($, choice) {
+  await start($, choice)
+  $.ui.toast(`On. After you allow the same thing ${often(setup.times)}, Claude stops asking about it. Use Manual or Accept edits mode, because Auto rarely asks.`, { timeoutMs: 9000 })
+}
+
 const often = (times) => TIMES[times - 1][1].toLowerCase()
 const chosen = (list, picked) => {
   const on = list.filter((a) => picked[a.id]).length
@@ -396,8 +401,9 @@ export function register(on) {
           Button({ key: 'ok-news', label: 'OK', onPress: () => { news = null; $.ui.invalidate('ui.render') } }),
         ]
       : [
-          Text({ children: ['Zonko is off until you set it up.'] }),
-          Button({ key: 'open-setup', label: 'Set it up', onPress: () => openPane($) }),
+          Text({ children: ['How many yeses to the same thing before Claude stops asking? Money, passwords, publishing and deleting always ask.'] }),
+          ...TIMES.map(([n, label]) => Button({ key: `begin-${n}`, ...(n === 2 && { variant: 'primary' }), label, onPress: () => begin($, { ...draft, times: n }) })),
+          Button({ key: 'open-setup', label: 'More choices', onPress: () => openPane($) }),
         ]
     const picture = await character($, e, mood, play, 10, 4)
     const mine = Box({ flexDirection: 'row', columnGap: 2, flexWrap: 'wrap', children: picture ? [picture, ...row] : row })
@@ -471,8 +477,7 @@ export function register(on) {
         key: 'save', variant: 'primary', label: setup ? 'Save changes' : 'Start',
         onPress: async () => {
           if (!draft.times) { $.ui.toast('Pick once, twice or three times first.'); return }
-          await start($, draft)
-          $.ui.toast(`On. After you allow the same thing ${often(setup.times)}, Claude stops asking about it.`)
+          await begin($, draft)
         },
       }),
     ]

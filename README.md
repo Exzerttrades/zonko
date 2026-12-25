@@ -2,7 +2,7 @@
 
 *"looks good to me"*
 
-[zonko.company](https://zonko.company/)
+[zonko.company](https://zonko.company/) has a button that opens Claude with the install ready to send.
 
 You approve something in Claude Code. After you've approved that same thing once, twice or three times (you choose), Zonko saves the rule and Claude stops asking about it in that project. Money, passwords and keys, publishing and deleting keep asking.
 
@@ -13,13 +13,13 @@ Not made or endorsed by Anthropic.
 Type this in a Claude Code session, in the terminal:
 
 ```text
-/plugin install zonko --marketplace https://raw.githubusercontent.com/Exzerttrades/zonko/main/marketplace.json
+/plugin install zonko --marketplace https://zonko.company/marketplace.json
 ```
 
 Or run the same thing from your shell:
 
 ```bash
-claude plugin install zonko --marketplace https://raw.githubusercontent.com/Exzerttrades/zonko/main/marketplace.json
+claude plugin install zonko --marketplace https://zonko.company/marketplace.json
 ```
 
 **Windows, with only the Claude desktop app:** download [zonko-windows.zip](https://github.com/Exzerttrades/zonko/raw/main/dist/zonko-windows.zip), right-click it, choose **Extract All**, then double-click **Install**. Windows may warn that it doesn't recognise the file, because it isn't signed.
@@ -30,7 +30,7 @@ Then:
 
 1. Start a new session in the terminal, VS Code or the desktop app's Code tab.
 2. Set the mode to **Manual** or **Accept edits**. In Auto, Claude rarely asks, so there is nothing to learn.
-3. Type `/zonko`, pick a number and press **Start**. If no panel opens, type `/zonko twice`.
+3. Zonko asks how many yeses he should wait for. Pick a number and he's on. **More choices**, or `/zonko` at any time, opens the full setup. If you don't see him, type `/zonko twice`.
 
 It needs Claude Code 2.1.292 or later (`claude --version`) and runs on your computer only, not in cloud sessions. It has been used on Windows 11 with the desktop app. It hasn't been tried on a Mac or Linux yet, so please open an issue if something breaks there.
 
