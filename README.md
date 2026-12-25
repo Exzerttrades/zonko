@@ -24,6 +24,8 @@ claude plugin install zonko --marketplace https://raw.githubusercontent.com/Exze
 
 **Windows, with only the Claude desktop app:** download [zonko-windows.zip](https://github.com/Exzerttrades/zonko/raw/main/dist/zonko-windows.zip), right-click it, choose **Extract All**, then double-click **Install**. Windows may warn that it doesn't recognise the file, because it isn't signed.
 
+Claude Code may warn that a hook can approve or rewrite tool calls. It says that about plugins that check commands, because it can't tell what they do. Zonko never approves a request for you. He only makes Claude ask more often, and saves a rule after your own yeses or `/zonko start yes`.
+
 Then:
 
 1. Start a new session in the terminal, VS Code or the desktop app's Code tab.
