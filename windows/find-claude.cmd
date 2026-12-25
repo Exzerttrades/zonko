@@ -3,7 +3,9 @@ rem Sets CLAUDE_EXE to the Claude Code program: the one on the PATH, the usual i
 set "CLAUDE_EXE="
 for %%C in (claude.exe claude.cmd) do if not defined CLAUDE_EXE set "CLAUDE_EXE=%%~$PATH:C"
 rem A claude.exe under WindowsApps opens the desktop app itself, not Claude Code.
-if defined CLAUDE_EXE if not "%CLAUDE_EXE:WindowsApps=%"=="%CLAUDE_EXE%" set "CLAUDE_EXE="
+if not defined CLAUDE_EXE goto usual
+if not "%CLAUDE_EXE:WindowsApps=%"=="%CLAUDE_EXE%" set "CLAUDE_EXE="
+:usual
 if defined CLAUDE_EXE exit /b
 if exist "%USERPROFILE%\.local\bin\claude.exe" set "CLAUDE_EXE=%USERPROFILE%\.local\bin\claude.exe"
 if defined CLAUDE_EXE exit /b
