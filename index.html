@@ -23,34 +23,39 @@
   <symbol id="shut" viewBox="0 0 44 20"><path d="M3 8q8 5 16 0M25 8q8 5 16 0" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/></symbol>
   <symbol id="hot" viewBox="0 0 44 20"><path d="M4 1l14 7q1 11-6 11Q3 19 4 1zM40 1L26 8q-1 11 6 11q9 0 8-18z" fill="#ff8a45"/></symbol>
 </svg>
-<a class="skip" href="#setup">Skip to setup</a>
+<a class="skip" href="#install">Skip to setup</a>
 
 <header>
   <a class="mark" href="#top">zonko</a>
-  <nav><a href="#setup">setup</a><a data-x href="#">@ZonkoLGTM</a></nav>
+  <nav><a href="#install">setup</a><a data-x href="#">@ZonkoLGTM</a></nav>
 </header>
 
 <main id="top">
   <div class="pitch">
     <h1>you already said yes <span>to that.</span></h1>
     <p>Zonko is a Claude Code plugin. Say yes to the same thing a few times and Claude stops asking you about it.</p>
-    <a class="button" href="#setup">Set up Zonko</a>
+    <a class="button" href="#install">Set up Zonko</a>
   </div>
   <div class="perch"><canvas id="zonko" width="880" height="720" role="img" aria-label="Zonko, a shiny black blob, asleep on the prompt"></canvas></div>
   <div class="slab ask" id="ask" role="group" aria-label="A pretend Claude Code prompt you can answer"></div>
 </main>
 
-<section id="setup">
-  <h2>getting him in</h2>
+<section id="install">
+  <h2 id="setup">getting him in</h2>
+  <div class="go">
+    <div><a class="button" href="claude://code/new?q=Install%20the%20Zonko%20plugin%20for%20me%20by%20running%20this%20one%20command%3A%0A%0Aclaude%20plugin%20install%20zonko%20--marketplace%20https%3A%2F%2Fzonko.company%2Fmarketplace.json%0A%0AIf%20%22claude%22%20isn%27t%20found%2C%20run%20it%20with%20the%20Claude%20Code%20program%20you%27re%20already%20running%20in.%20The%20CLAUDE_PID%20environment%20variable%20holds%20its%20process%20id%2C%20so%20you%20can%20look%20up%20its%20path.%20Don%27t%20change%20anything%20else.%20When%20it%27s%20done%2C%20tell%20me%20to%20open%20a%20new%20chat.">Open in the Claude app</a><p>Opens Claude Code with the install typed in. Press send, then approve it.</p></div>
+    <div><a class="button" href="vscode://anthropic.claude-code/install-plugin?plugin=zonko&amp;marketplace=https%3A%2F%2Fzonko.company%2Fmarketplace.json">Install in VS Code</a><p>Needs the Claude Code extension. It asks before it adds anything.</p></div>
+  </div>
+  <p class="or">In a terminal, paste this into Claude Code and confirm. All three need a computer, so if you’re on your phone, open zonko.company there later.</p>
   <div class="slab type" data-install></div>
   <div class="how">
     <div class="steps">
-      <p>Paste that into Claude Code and confirm. Start a new session and type <button class="inline" data-copy="/zonko" title="Copy"><code>/zonko</code></button>.</p>
+      <p>Once he’s installed, start a new session and type <button class="inline" data-copy="/zonko" title="Copy"><code>/zonko</code></button>.</p>
       <p>He’ll ask how many yeses he should wait for. Pick one, press Start, and forget about him.</p>
       <p>Don’t want to wait? Type <button class="inline" data-copy="/zonko start" title="Copy"><code>/zonko start</code></button> to see the tests, builds and scripts he found in your project. If the list looks right, <code>/zonko start yes</code> approves it in one go.</p>
       <p>When a pop-up comes, answer with a plain Yes. The “always allow” choice skips him, because Claude Code saves that rule itself.</p>
       <p>Stay in Manual or Accept edits mode (Shift+Tab in the terminal). In Auto mode Claude hardly asks, so he has nothing to learn from.</p>
-      <p data-windows hidden>On Windows with only the Claude desktop app? <a data-zip href="#">Download the installer</a>, right-click it, choose Extract All, then double-click Install. Windows may warn that it doesn’t recognise it, because it isn’t signed.</p>
+      <p data-windows hidden>Would you rather have a file, on Windows? <a data-zip href="#">Download the installer</a>, right-click it, choose Extract All, then double-click Install. Windows may warn that it doesn’t recognise it, because it isn’t signed.</p>
       <p class="links" data-links></p>
     </div>
     <figure>
@@ -90,6 +95,7 @@
   <div class="prose">
     <p><b>He doesn’t press Allow.</b> You do. After enough yeses he writes one of Claude Code’s own rules into <code>.claude/settings.local.json</code>, for that project only. You can see it in <code>/permissions</code>.</p>
     <p><b>You can take it back.</b> <code>/zonko</code> lists what he learned, with Undo next to each one. <code>/zonko undo all</code> clears the lot.</p>
+    <p><b>Already have him?</b> To update, run <code>claude plugin marketplace update zonko</code>, then <code>claude plugin update zonko@zonko</code>.</p>
     <p><b>He can miss one.</b> He knows money, passwords, publishing and deleting by how those commands are usually written. An odd one could get past him. If a <code>package.json</code> script or a saved shell script changes, you get asked again, but he doesn’t watch the rest of your code, and a learned command runs whatever it says that day. Keep reading what you approve.</p>
     <p><b>He lives in Claude Code.</b> Version <span data-needs></span> or later, on a computer: the terminal, VS Code, or the Code tab in the desktop app. In VS Code and the desktop app he sits above the message box and moves. In a terminal he’s a still picture inside <code>/zonko</code>. You won’t find him in ordinary Claude chats. So far he’s been used on Windows 11. Nobody has tried him on a Mac or Linux yet.</p>
     <p><b>He tells nobody.</b> The only one he talks to is Claude, and only if you write him some standing answers in setup.</p>

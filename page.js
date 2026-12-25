@@ -63,7 +63,7 @@
     await question('Claude wants to run', 'rm -rf src/old', ['Yes', 'No'], 'Deleting asks every time. This one’s yours.')
     Zonko.play('doze')
     const pick = await question('', 'back to sleep.', ['Set up Zonko', 'Again'], undefined, false)
-    if (pick !== 'Again') $('#setup').scrollIntoView()
+    if (pick !== 'Again') $('#install').scrollIntoView()
     Zonko.play('wake')
     play()
   }

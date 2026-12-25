@@ -45,6 +45,8 @@ h1{text-wrap:balance;max-width:5.4em;font-size:clamp(52px,7vw,104px)}
 .ask button:active{scale:.95}
 
 section{padding:clamp(64px,8vw,116px) var(--side) 0}
+.go{display:flex;flex-wrap:wrap;gap:24px clamp(32px,4vw,56px)}.go>div{flex:0 1 370px}.go .button{font-size:23px;padding:18px 28px 20px;border-radius:18px}.go p{margin-top:12px;color:var(--soft);font-size:18px;line-height:1.4}
+.or{margin:36px 0 16px;max-width:44em}
 .type{display:flex;align-items:center;gap:20px;padding:18px 20px 18px 30px;min-height:96px}
 .type code{flex:1;font-size:clamp(16px,1.45vw,20px);line-height:1.45;letter-spacing:-.02em}
 .type p{font-size:20px;padding:6px 0}
