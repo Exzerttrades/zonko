@@ -50,8 +50,8 @@
   <div class="slab type" data-install></div>
   <div class="how">
     <div class="steps">
-      <p>Once he’s installed, start a new session and type <button class="inline" data-copy="/zonko" title="Copy"><code>/zonko</code></button>.</p>
-      <p>He’ll ask how many yeses he should wait for. Pick one, press Start, and forget about him.</p>
+      <p>Then start a new session. He’ll ask how many yeses he should wait for. Pick one and he’s on.</p>
+      <p>That’s all he needs. For the full setup, press More choices or type <button class="inline" data-copy="/zonko" title="Copy"><code>/zonko</code></button>. If you don’t see him, type <button class="inline" data-copy="/zonko twice" title="Copy"><code>/zonko twice</code></button>.</p>
       <p>Don’t want to wait? Type <button class="inline" data-copy="/zonko start" title="Copy"><code>/zonko start</code></button> to see the tests, builds and scripts he found in your project. If the list looks right, <code>/zonko start yes</code> approves it in one go.</p>
       <p>When a pop-up comes, answer with a plain Yes. The “always allow” choice skips him, because Claude Code saves that rule itself.</p>
       <p>Stay in Manual or Accept edits mode (Shift+Tab in the terminal). In Auto mode Claude hardly asks, so he has nothing to learn from.</p>
@@ -60,8 +60,11 @@
     </div>
     <figure>
       <div class="panel">
-        <p>How many times should you allow something before Claude stops asking?</p>
-        <p class="opts"><span>Once</span><span>✓ Twice</span><span>Three times</span></p>
+        <p>How many yeses to the same thing before Claude stops asking? Money, passwords, publishing and deleting always ask.</p>
+        <p class="opts"><span>Once</span><span>Twice</span><span>Three times</span><span>More choices</span></p>
+      </div>
+      <figcaption>What he asks the first time, above the message box.</figcaption>
+      <div class="panel">
         <p>Always ask me about</p>
         <ul>
           <li>[x] Money: payments, crypto wallets, buying domains</li>
@@ -69,9 +72,8 @@
           <li>[x] Publishing: putting a site live, pushing code, releases</li>
           <li>[x] Deleting: removing files or throwing work away</li>
         </ul>
-        <p class="opts"><span>Start</span></p>
       </div>
-      <figcaption>Part of his setup screen. If you untick one, Claude’s usual settings decide, and he still won’t learn it.</figcaption>
+      <figcaption>Part of the full setup, behind More choices. If you untick one, Claude’s usual settings decide, and he still won’t learn it.</figcaption>
     </figure>
   </div>
 </section>
@@ -94,6 +96,7 @@
   <h2>small print, normal size</h2>
   <div class="prose">
     <p><b>He doesn’t press Allow.</b> You do. After enough yeses he writes one of Claude Code’s own rules into <code>.claude/settings.local.json</code>, for that project only. You can see it in <code>/permissions</code>.</p>
+    <p><b>Claude Code may warn you about him.</b> It says a plugin like this can approve or rewrite what Claude does, because he checks commands before they run. He doesn’t approve anything for you. He only makes Claude ask more often, and saves a rule once you’ve said yes enough.</p>
     <p><b>You can take it back.</b> <code>/zonko</code> lists what he learned, with Undo next to each one. <code>/zonko undo all</code> clears the lot.</p>
     <p><b>Already have him?</b> To update, run <code>claude plugin marketplace update zonko</code>, then <code>claude plugin update zonko@zonko</code>.</p>
     <p><b>He can miss one.</b> He knows money, passwords, publishing and deleting by how those commands are usually written. An odd one could get past him. If a <code>package.json</code> script or a saved shell script changes, you get asked again, but he doesn’t watch the rest of your code, and a learned command runs whatever it says that day. Keep reading what you approve.</p>
