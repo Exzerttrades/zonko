@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zonko for Claude Code</title>
+<meta name="claude:search" content="Landing page for Zonko, a Claude Code plugin whose mascot is a half-asleep black blob. He sleeps on a big permission prompt that visitors can answer, then the page gives the setup steps and lists what he does and doesn't remember.">
+<meta name="description" content="Say yes to the same thing a few times and Claude Code stops asking about it. Money, passwords, publishing and deleting keep asking.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#38424f">
+<meta property="og:title" content="zonko: “looks good to me”">
+<meta property="og:description" content="A Claude Code plugin that remembers what you already said yes to.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://zonkolgtm.vercel.app/">
+<link rel="canonical" href="https://zonkolgtm.vercel.app/">
+<meta property="og:image" content="https://zonkolgtm.vercel.app/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="img/icon.png">
+<link rel="preload" href="fonts/hanken.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="shut" viewBox="0 0 44 20"><path d="M3 8q8 5 16 0M25 8q8 5 16 0" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/></symbol>
+  <symbol id="hot" viewBox="0 0 44 20"><path d="M4 1l14 7q1 11-6 11Q3 19 4 1zM40 1L26 8q-1 11 6 11q9 0 8-18z" fill="#ff8a45"/></symbol>
+</svg>
+<a class="skip" href="#setup">Skip to setup</a>
+
+<header>
+  <a class="mark" href="#top">zonko</a>
+  <nav><a href="#setup">setup</a><a data-x href="#">@ZonkoLGTM</a></nav>
+</header>
+
+<main id="top">
+  <div class="pitch">
+    <h1>you already said yes <span>to that.</span></h1>
+    <p>Zonko is a Claude Code plugin. Say yes to the same thing a few times and Claude stops asking you about it.</p>
+    <a class="button" href="#setup">Set up Zonko</a>
+  </div>
+  <div class="perch"><canvas id="zonko" width="880" height="720" role="img" aria-label="Zonko, a shiny black blob, asleep on the prompt"></canvas></div>
+  <div class="slab ask" id="ask" role="group" aria-label="A pretend Claude Code prompt you can answer"></div>
+</main>
+
+<section id="setup">
+  <h2>getting him in</h2>
+  <div class="slab type" data-install></div>
+  <div class="how">
+    <div class="steps">
+      <p>Paste that into Claude Code and confirm. Start a new session and type <button class="inline" data-copy="/zonko" title="Copy"><code>/zonko</code></button>.</p>
+      <p>He’ll ask how many yeses he should wait for. Pick one, press Start, and forget about him.</p>
+      <p>When a pop-up comes, answer with a plain Yes. The “always allow” choice skips him, because Claude Code saves that rule itself.</p>
+      <p>Stay in Manual or Accept edits mode (Shift+Tab in the terminal). In Auto mode Claude hardly asks, so he has nothing to learn from.</p>
+      <p class="links" data-links></p>
+    </div>
+    <figure>
+      <div class="panel">
+        <p>How many times should you allow something before Claude stops asking?</p>
+        <p class="opts"><span>Once</span><span>✓ Twice</span><span>Three times</span></p>
+        <p>Always ask me about</p>
+        <ul>
+          <li>[x] Money: payments, crypto wallets, buying domains</li>
+          <li>[x] Passwords and keys: .env files, private keys, wallet keys</li>
+          <li>[x] Publishing: putting a site live, pushing code, releases</li>
+          <li>[x] Deleting: removing files or throwing work away</li>
+        </ul>
+        <p class="opts"><span>Start</span></p>
+      </div>
+      <figcaption>Part of his setup screen. If you untick one, Claude’s usual settings decide, and he still won’t learn it.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="ledger">
+  <h2>what he lets go, and what he won’t</h2>
+  <ul class="ledger">
+    <li><code>npm test</code><svg><use href="#shut"/></svg><p>Goes quiet after your last yes.</p></li>
+    <li><code>npm test -- --watch</code><svg><use href="#shut"/></svg><p>Counted from zero. To him it’s a different command.</p></li>
+    <li><code>edit src/app.ts</code><svg><use href="#shut"/></svg><p>That file goes quiet. The one next to it doesn’t.</p></li>
+    <li><code>npm install left-pad</code><svg><use href="#hot"/></svg><p>Something new is coming in, so you get asked.</p></li>
+    <li><code>npm test &amp;&amp; git push</code><svg><use href="#hot"/></svg><p>He saw the push.</p></li>
+    <li><code>cat .env</code><svg><use href="#hot"/></svg><p>Your keys are in there.</p></li>
+    <li><code>rm -rf src/old</code><svg><use href="#hot"/></svg><p>Every time.</p></li>
+  </ul>
+</section>
+
+<section id="small">
+  <h2>small print, normal size</h2>
+  <div class="prose">
+    <p><b>He doesn’t press Allow.</b> You do. After enough yeses he writes one of Claude Code’s own rules into <code>.claude/settings.local.json</code>, for that project only. You can see it in <code>/permissions</code>.</p>
+    <p><b>You can take it back.</b> <code>/zonko</code> lists what he learned, with Undo next to each one. <code>/zonko undo all</code> clears the lot.</p>
+    <p><b>He can miss one.</b> He knows money, passwords, publishing and deleting by how those commands are usually written. An odd one could get past him, and a command he’s learned runs whatever your code says that day. Keep reading what you approve.</p>
+    <p><b>He lives in Claude Code.</b> Version <span data-needs></span> or later, on a computer: the terminal, VS Code, or the Code tab in the desktop app. You won’t find him in ordinary Claude chats.</p>
+    <p><b>He tells nobody.</b> The only one he talks to is Claude, and only if you write him some standing answers in setup.</p>
+  </div>
+</section>
+
+<section id="coin" hidden>
+  <h2>there’s also a coin</h2>
+  <p><b data-ticker></b> is a memecoin on pump.fun. It’s separate from the plugin, which works the same without it. It could go to zero, so don’t spend money you need.</p>
+  <div class="slab type"><code data-address></code><button data-copy-address>Copy</button></div>
+  <p><a data-pump href="#">See it on pump.fun</a></p>
+</section>
+
+<footer>
+  <p class="slogan">“looks good to me”</p>
+  <img src="img/asleep.webp" width="1370" height="620" loading="lazy" alt="Zonko, asleep again">
+  <div class="floor"><p>Zonko isn’t made or endorsed by Anthropic. Claude and Claude Code are their names.</p><a data-x href="#">@ZonkoLGTM</a></div>
+</footer>
+
+<script src="config.js"></script>
+<script src="zonko.js"></script>
+<script src="page.js"></script>
+</body>
+</html>
