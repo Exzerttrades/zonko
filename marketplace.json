@@ -1,0 +1,18 @@
+{
+  "name": "zonko",
+  "owner": {
+    "name": "Zonko"
+  },
+  "description": "Zonko for Claude Code",
+  "plugins": [
+    {
+      "name": "zonko",
+      "description": "Learns what you allow. Approve the same safe thing once, twice or three times and Claude Code stops asking about it in that project. Money, passwords, publishing and deleting keep asking.",
+      "source": {
+        "source": "archive",
+        "url": "https://raw.githubusercontent.com/Exzerttrades/zonko/main/dist/zonko-0.7.1.zip",
+        "sha256": "85b0327daa2eaa27aa9f1e22ccf1cbfc08edc366aff86aff1876c09d0b55b9a5"
+      }
+    }
+  ]
+}

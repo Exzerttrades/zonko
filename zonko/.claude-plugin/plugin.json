@@ -1,0 +1,11 @@
+{
+  "name": "zonko",
+  "displayName": "Zonko",
+  "version": "0.7.1",
+  "description": "Learns what you allow. Approve the same safe thing once, twice or three times and Claude Code stops asking about it in that project. Money, passwords, publishing and deleting keep asking.",
+  "author": { "name": "Zonko" },
+  "homepage": "https://github.com/Exzerttrades/zonko",
+  "repository": "https://github.com/Exzerttrades/zonko",
+  "license": "MIT",
+  "keywords": ["permissions", "mod"]
+}

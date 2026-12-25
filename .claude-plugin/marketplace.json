@@ -1,0 +1,8 @@
+{
+  "name": "zonko",
+  "owner": { "name": "Zonko" },
+  "description": "Zonko for Claude Code",
+  "plugins": [
+    { "name": "zonko", "source": "./zonko", "description": "Learns what you allow in Claude Code, so it stops asking about the same safe thing." }
+  ]
+}
