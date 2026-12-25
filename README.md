@@ -2,6 +2,8 @@
 
 *"looks good to me"*
 
+[zonko.company](https://zonko.company/)
+
 You approve something in Claude Code. After you've approved that same thing once, twice or three times (you choose), Zonko saves the rule and Claude stops asking about it in that project. Money, passwords and keys, publishing and deleting keep asking.
 
 Not made or endorsed by Anthropic.
