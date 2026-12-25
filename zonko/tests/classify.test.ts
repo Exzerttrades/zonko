@@ -181,13 +181,10 @@ python manage.py flush
 make clean
 gradle clean
 cargo clean
-powershell -File a.ps1
 powershell ./a.ps1
 pwsh a.ps1
 cmd /c a.bat
-bash a.sh
-sh a.sh
-./a.sh
+bash /other/a.sh
 start https://a.com
 open https://a.com
 xdg-open a

@@ -53,7 +53,7 @@ export async function headStart($, cwd, picked) {
     let commands = []
     try { commands = await commandsHere($) } catch { /* an unreadable package.json gets no head start */ }
     for (const command of commands) {
-      const { group, entries } = await behind($, 'Bash', { command })
+      const { group, entries } = await behind($, 'Bash', { command }, cwd)
       const rules = ['Bash', 'PowerShell'].map((tool) => narrowRule(tool, { command }, cwd)?.rule).filter(Boolean)
       if (!group && rules.length) items.push({ label: `running "${command}"`, rules, texts: entries })
     }

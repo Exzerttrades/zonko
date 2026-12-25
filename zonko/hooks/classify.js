@@ -80,6 +80,22 @@ function core(command, cwd) {
   return inside.replace(/\s*\|\s*(head|tail)(\s+(-n\s*)?-?\d+)?$/, '').replace(/\s+2>&1$/, '')
 }
 
+// Files are often named by their full path. Inside the project, that's the same file as the short one.
+export function shorten(command, cwd) {
+  const root = `${plain(cwd).replace(/\/$/, '')}/`
+  if (root.length < 3) return command
+  const start = onWindows(cwd) ? command.toLowerCase().split(root.toLowerCase()) : command.split(root)
+  let at = 0
+  let out = ''
+  for (const [i, part] of start.entries()) {
+    // Only where a path begins: not in the middle of a longer one.
+    if (i) { out += /[\s"'=]$/.test(command.slice(0, at)) || !at ? '' : command.slice(at, at + root.length); at += root.length }
+    out += command.slice(at, at + part.length)
+    at += part.length
+  }
+  return out
+}
+
 const plain = (s) => s.replace(/\\/g, '/')
 const onWindows = (path) => /^[a-z]:/i.test(path)
 // Windows treats C:\Site and c:\site as the same folder.
@@ -93,8 +109,9 @@ export function narrowRule(tool, input, cwd) {
     const command = tool === 'Bash' ? core(String(input?.command ?? ''), cwd) : String(input?.command ?? '')
     // One plain command only: no chaining, redirects, variables, wildcards or line breaks.
     if (!command || command !== command.trim() || command.length > 160 || /[*?;&|<>$`(){}[\]\\\n\r!#~%^]/.test(command)) return null
-    if (/:$/.test(command) || RISKY.test(command) || OUTSIDE.test(command.replace(/ \.\/\.\.\.$/, '')) || !ROUTINE.some((r) => r.test(command)) || input.dangerouslyDisableSandbox || input.run_in_background) return null
-    if (!command.startsWith('git ') && SCARY_NAME.test(command)) return null
+    const short = shorten(command, cwd)
+    if (/:$/.test(command) || RISKY.test(command) || OUTSIDE.test(short.replace(/ \.\/\.\.\.$/, '')) || !ROUTINE.some((r) => r.test(short)) || input.dangerouslyDisableSandbox || input.run_in_background) return null
+    if (!command.startsWith('git ') && SCARY_NAME.test(short)) return null
     return { rule: `${tool}(${command})`, label: `running "${command}"` }
   }
   if (tool === 'Edit' || tool === 'Write') {

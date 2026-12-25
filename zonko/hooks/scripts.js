@@ -1,5 +1,5 @@
 // What a command really runs. "npm run check" and "bash scripts/check.sh" say nothing by themselves, so read what's behind them.
-import { DOES_MORE, runsFile, runsScript, sensitive } from './classify.js'
+import { DOES_MORE, runsFile, runsScript, sensitive, shorten } from './classify.js'
 
 const MOST_FILES = 10
 const MOST_TEXT = 40_000
@@ -11,7 +11,7 @@ async function readOrNull($, path) {
 // Everything a command starts: { group, entries }.
 // group is an always-ask group, 'unsure' (keeps asking, but isn't in a group), or null when nothing stands out.
 // entries maps each package.json script and file the command names to all the text behind it, or to null if that can't be read.
-export async function behind($, tool, input) {
+export async function behind($, tool, input, cwd) {
   const own = sensitive(tool, input)
   const entries = {}
   if (tool !== 'Bash' && tool !== 'PowerShell') return { group: own, entries }
@@ -40,18 +40,22 @@ export async function behind($, tool, input) {
       seen.add(key)
       const body = await readOrNull($, file)
       if (body === null || seen.size > MOST_FILES || body.length > MOST_TEXT) { worse('unsure'); text += `\n${key} unread`; continue }
-      text += `\n${key}\n${body}`
-      if (/\.(sh|ps1)$/i.test(file)) {
+      const shell = /\.(sh|ps1)$/i.test(file)
+      // A saved script is held to its exact text. The project's own code changes all day, so for that
+      // only a new sign counts: it starts deleting, paying, publishing or running other programs.
+      const more = DOES_MORE.test(body)
+      text += shell || file.startsWith('scripts/') ? `\n${key}\n${body}` : `\n${key} ${more ? 'does more' : 'plain'}`
+      if (shell) {
         // A shell script is a list of commands, so it's held to the same groups as a typed command.
         const lines = body.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join('\n')
         worse(sensitive('Bash', { command: lines }))
         if (HIDES_MORE.test(lines) || SHELL_MORE.test(lines)) worse('unsure')
         text += await follow(lines, seen)
-      } else if (DOES_MORE.test(body)) worse('unsure')
+      } else if (more) worse('unsure')
     }
     return text
   }
-  const command = String(input?.command ?? '')
+  const command = shorten(String(input?.command ?? ''), cwd)
   for (const name of runsScript(command)) entries[`script:${name}`] = await follow(`npm run ${name}`, new Set())
   for (const file of runsFile(command)) entries[`file:${file}`] = await follow(`node ${file}`, new Set())
   return { group, entries }

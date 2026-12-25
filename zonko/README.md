@@ -58,13 +58,17 @@ It needs Claude Code 2.1.292 or later (`claude --version`) and runs on your comp
 
 ## Scripts
 
-Zonko reads what a command starts: the `package.json` script, the shell script, and whatever those start in turn. If any of it touches money, passwords and keys, publishing or deleting, or he can't tell, Claude keeps asking. If the text changes after you allowed it, Claude asks again, and the new version has to be learned like the first. He doesn't notice a change in another file that a Node or Python program loads.
+Zonko reads what a command starts: the `package.json` script, the shell script, and whatever those start in turn. If any of it touches money, passwords and keys, publishing or deleting, or he can't tell, Claude keeps asking. If a `package.json` script, a shell script or anything in the `scripts` folder changes after you allowed it, Claude asks again, and the new version has to be learned like the first.
+
+Your project's other code changes all the time, so a learned `node report.js` keeps running after an edit, unless the file starts to delete, pay, publish or run other programs. He doesn't look at other files that program loads.
 
 How well you know Claude Code only fills in the starting choices. It never unlocks the four groups below.
 
 ## Standing answers
 
 Claude also stops to ask multiple-choice questions. In setup you can tick preferences such as "For small choices, take your own recommendation", or add your own. Claude gets them with your first message in each session, and again if you change them.
+
+One of them asks Claude to reuse the same command for repeated checks, and to save a longer check as a script. Zonko can only learn a command that stays the same, so this is the one that cuts repeated requests the most. It's off unless you tick it, and Claude may add a small file to your project's `scripts` folder.
 
 They are preferences, not permissions. The plugin never answers a question for you, and Claude can still ask. The text also tells Claude to keep asking about money, passwords and keys, publishing, deleting and anything that can't be undone.
 
@@ -86,4 +90,4 @@ These groups are recognised by how commands are normally written, so an unusual 
 
 ## Read the code
 
-A mod runs with your permissions, so look before you install. It's four short files in `hooks/`, plus the character, with no dependencies and no network requests. Found a command it should have asked about? Please open an issue.
+A mod runs with your permissions, so look before you install. It's five short files in `hooks/`, plus the character, with no dependencies and no network requests. Found a command it should have asked about? Please open an issue.

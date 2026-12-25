@@ -94,7 +94,7 @@ async function bringUpToDate($) {
     const texts = {}
     for (const [name, lines] of Object.entries(scripts)) {
       const key = `script:${name}`
-      const now = (await behind($, 'Bash', { command: `npm run ${name}` })).entries[key]
+      const now = (await behind($, 'Bash', { command: `npm run ${name}` }, here)).entries[key]
       const before = JSON.stringify((JSON.parse(lines) ?? []).map((line) => line ?? ''))
       texts[key] = now.startsWith(`\n${key} ${before}`) ? now : 'changed'
     }
@@ -337,7 +337,7 @@ export function register(on) {
   // Claude Code decides first. The always-ask groups can only be made stricter here, never looser.
   on('tool.check', async ($, e, next) => {
     const verdict = await next(e)
-    const { group, entries } = await behind($, e.tool, e.input)
+    const { group, entries } = await behind($, e.tool, e.input, here)
     // Learned rules outlive turning this off, so their check does too.
     const changed = verdict.decision === 'allow' && changedSince(entries)
     if (!setup) return changed ? CHANGED : verdict
