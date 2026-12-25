@@ -62,9 +62,12 @@ export function runsScript(command) {
 }
 
 // The project files a command runs, such as scripts/check.sh in "bash scripts/check.sh".
-export function runsFile(command) {
+export function runsFile(typed) {
+  const command = plain(typed) // Windows writes .\scripts\check.ps1
   const files = [
-    ...command.matchAll(/\b(?:node|tsx|ts-node|python3?|py|ruby|php|bash|sh|(?:powershell|pwsh)(?:\.exe)?(?:\s+-\w+(?:\s+Bypass)?)*?\s+-File)\s+["']?([\w./-]+\.(?:js|mjs|cjs|ts|py|rb|php|sh|ps1))\b/gi),
+    ...command.matchAll(/\b(?:node|tsx|ts-node|python3?|py|ruby|php|bash|sh|(?:powershell|pwsh)(?:\.exe)?(?:\s+-\w+(?:\s+(?:Bypass|RemoteSigned|Unrestricted))?)*)\s+["']?([\w./-]+\.(?:js|mjs|cjs|ts|py|rb|php|sh|ps1))\b/gi),
+    // PowerShell also starts a script by its bare path, or with & and quotes.
+    ...command.matchAll(/(?:^|[;&|({])\s*["']?([\w./-]+\.(?:sh|ps1))\b/gim),
     ...command.matchAll(/(?:^|[\s;&|("'])((?:\.\/)[\w./-]+\.(?:sh|ps1))\b/gim),
   ]
   return [...new Set(files.map((m) => m[1].replace(/^\.\//, '')))]

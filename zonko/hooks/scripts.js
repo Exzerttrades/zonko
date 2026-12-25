@@ -55,7 +55,7 @@ export async function behind($, tool, input, cwd) {
     }
     return text
   }
-  const command = shorten(String(input?.command ?? ''), cwd)
+  const command = shorten(String(input?.command ?? '').replace(/\\/g, '/'), cwd)
   for (const name of runsScript(command)) entries[`script:${name}`] = await follow(`npm run ${name}`, new Set())
   for (const file of runsFile(command)) entries[`file:${file}`] = await follow(`node ${file}`, new Set())
   return { group, entries }
