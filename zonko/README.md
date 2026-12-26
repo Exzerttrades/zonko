@@ -58,7 +58,7 @@ It needs Claude Code 2.1.292 or later (`claude --version`) and runs on your comp
 | `/zonko start` | Lists the routine work it found in this project. `/zonko start yes` stops Claude asking about it |
 | `/zonko answer Use TypeScript for new files` | Saves a standing answer of your own. `answer` alone shows them, `answer clear` removes them all |
 | `/zonko list` | Shows what it learned |
-| `/zonko extras` | Shows the six extras and switches them, like `/zonko extras next` or `extras on` |
+| `/zonko extras` | Shows the seven extras and switches them, like `/zonko extras next` or `extras on` |
 | `/zonko show` | Zonko plays through his movements |
 | `/zonko trick` | Zonko does a trick |
 | `/zonko stay` or `/zonko roam` | Keeps him by the message box, or lets him roam the chat again |
@@ -75,7 +75,7 @@ It needs Claude Code 2.1.292 or later (`claude --version`) and runs on your comp
 | Deleting, publishing, passwords and keys | Run. Turn any of these on in `/zonko` to be asked | Ask whenever he spots them |
 | What Auto mode blocks by itself | Stays blocked | Not applicable |
 
-To tell what you asked for, Zonko sends Claude Haiku your last six messages, a short piece of what Claude said before a brief one like "yes", the request, the start of the last twelve things that ran, and the text of any script it runs. This goes through your own Claude account and counts toward your plan. Zonko saves none of it. In cautious mode none of this happens.
+To tell what you asked for, Zonko sends Claude Haiku your last six messages, a short piece of what Claude said before a brief one like "yes", the request, the start of the last twelve things that ran, and the text of any script it runs, with keys and passwords he recognizes blanked out. This goes through your own Claude account and counts toward your plan. Zonko saves none of it. In cautious mode none of this happens.
 
 He looks at the same requests that Auto mode checks. Reading files, editing files in your project and anything you've already allowed run without either of them looking, apart from the money rule and any switch you turn on.
 
@@ -97,7 +97,7 @@ He can miss things, and so can Auto mode. If he can't check a request he says so
 
 ## Extras
 
-Six switches in `/zonko`, all off until you tick them. None of them asks a model. The last three watch how Claude works, and Zonko offers them together, once.
+Seven switches in `/zonko`, all off until you tick them. Only the last one asks a model.
 
 - **Sum up a long turn.** After a turn of three minutes or more, one line says what ran, what changed and how the tests went.
 - **Offer the next step.** One press to say "keep going" when that's all Claude asks, to run the tests when code changed since they last passed, to fix them when they fail, or to make Claude try another way when the same command has failed three times.
@@ -105,6 +105,7 @@ Six switches in `/zonko`, all off until you tick them. None of them asks a model
 - **Cut noise from command output.** Claude pays for everything a command prints, again at each later step. Zonko takes out progress bars, colour codes, the same line over and over, and long lists of passed tests, downloads and installs. Lines about errors and warnings stay word for word, output of a command that failed isn't touched, and neither is a file or a diff Claude reads. The full output goes to a file in Claude's temporary folder on your computer, and Claude is told where. Claude often keeps output short by itself, and then there's nothing for him to cut.
 - **Step in when Claude is stuck.** When the same error comes back a third time, Zonko adds a note beside it: write down what's known and what's ruled out, then try another way. At the sixth he tells Claude to stop and come to you. Different errors are progress, so he leaves those alone.
 - **Check "done".** Zonko keeps a list of the tests, builds and checks that really ran. If Claude ends with "all tests pass" and the last run failed, or none ran since the code changed, he sends it back once to run them or say they weren't run. That takes a little more of your plan. It only covers what he can look up: a job done halfway or the wrong way still needs your eye.
+- **Look for what was left out.** When Claude finishes a job with more than one part, Claude Haiku compares what you asked for with what Claude did. If something seems to be missing, Zonko names it and offers one button that asks Claude to finish. Nothing goes to the chat until you press it. Haiku gets your last six messages, a short piece of what Claude said before a brief one, what Claude ran and wrote since the last of them (cut short, never the contents of a password file, and with keys and passwords he recognizes blanked out), and Claude's closing message. This goes through your own Claude account and counts toward your plan, and Zonko saves none of it. It can miss things, and it can be wrong.
 
 ## Putting a file back
 
@@ -153,6 +154,8 @@ Run `claude plugin marketplace update zonko`, then `claude plugin update zonko@z
 
 **0.15.1** makes him about twice as quick to draw inside a command's line, so he stays smooth in a wide window.
 
+**0.16.0** adds a seventh extra: when Claude finishes a bigger job, Zonko looks for parts of your request that were left out. It's off until you tick it. Zonko himself is drawn with about a third fewer pieces inside a command's line, so he moves more smoothly, and he's easier to spot while he jumps. In a chat you open again he reads back up to five of your earlier messages from it, so "do it all again" makes sense to him. What ran without being asked for is one short line now. Keys and passwords written into a command or script are blanked out before Haiku sees any of it. He goes by their shape, so an unusual one can slip through.
+
 **0.15.3** fixes the extra that cuts noise from command output. It could shorten a file that a command had read into a variable first, and now leaves that alone.
 
 **0.15.2** also cuts noise when Claude adds a word of its own to a command, such as an exit code. The three extras that watch Claude no longer claim to save usage: in 12 test runs on small jobs they had nothing to do. The README has an install for people with only the desktop app.
@@ -165,4 +168,4 @@ Run `claude plugin marketplace update zonko`, then `claude plugin update zonko@z
 
 ## Read the code
 
-A mod runs with your permissions, so look before you install. It's seventeen files in `hooks/`, plus the character, with no dependencies. The only thing it sends is the check in `check.js`, to Claude Haiku through your own Claude account. Found a command it should have asked about? Please open an issue.
+A mod runs with your permissions, so look before you install. It's eighteen files in `hooks/`, plus the character, with no dependencies. The only things it sends are the check in `check.js` and, if you turn it on, the look back in `whole.js`, both to Claude Haiku through your own Claude account. Found a command it should have asked about? Please open an issue.

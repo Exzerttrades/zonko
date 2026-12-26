@@ -6,6 +6,7 @@ export const EXTRAS = [
   { id: 'shorter', title: 'Cut noise from command output', text: 'progress bars, repeats and long lists of passed tests. Errors stay word for word' },
   { id: 'stuck', title: 'Step in when Claude is stuck', text: 'when the same error comes back a third time, he tells Claude to stop and rethink' },
   { id: 'proof', title: 'Check "done"', text: "when Claude says something passed that failed or never ran, he sends it back once" },
+  { id: 'whole', title: 'Look for what was left out', text: "after a bigger job, Claude Haiku compares what you asked with what Claude did, on your plan. You're told what's missing" },
 ]
 
 // These three watch how Claude works, so they're offered together, once, and turned on with one press.

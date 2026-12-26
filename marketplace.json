@@ -10,8 +10,8 @@
       "description": "Fewer pop-ups. Auto mode runs the routine work, and Zonko asks before money is spent and tells you about anything you didn't ask for. Or go cautious and he learns from your yeses.",
       "source": {
         "source": "archive",
-        "url": "https://raw.githubusercontent.com/Exzerttrades/zonko/main/dist/zonko-0.15.3.zip",
-        "sha256": "f89084da395787f6c1c7ba481843146e80f3263a90c0605ed1fc50510b3e8ceb"
+        "url": "https://raw.githubusercontent.com/Exzerttrades/zonko/main/dist/zonko-0.16.0.zip",
+        "sha256": "5963a52b7a9ab2fbb26bd0be15f860f55fc8abab1b217105d28c5081b7900f61"
       }
     }
   ]

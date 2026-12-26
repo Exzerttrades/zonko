@@ -105,7 +105,7 @@ const ending = (p) => { const spin = p.acts.at(-1).flips || 0, x = Math.random()
 
 class Zonko {
   constructor(surface) {
-    Object.assign(this, { surface, arms: new ZonkoArms.Arms(), clip: 'breathe', flip: false, t: 0, queue: [], solid: [], quiet: 0, next: between(6, 12), lean: 0, tense: 0, heard: null, looks: 0, flees: [], cache: new Map(), covered: 0, edge: 0, top: 0, been: [0, 0, 0, 0], past: [], tossed: [], throws: [], sway: 0, slide: 0, away: false, working: false, roam: true })
+    Object.assign(this, { surface, arms: new ZonkoArms.Arms(), clip: 'breathe', flip: false, t: 0, queue: [], solid: [], quiet: 0, next: between(6, 12), lean: 0, tense: 0, heard: null, looks: 0, flees: [], cache: new Map(), covered: 0, edge: 0, top: 0, been: [0, 0, 0, 0], past: [], tossed: [], throws: [], sway: 0, slide: 0, away: false, working: false, roam: true, beat: 34 })
   }
   // ---- the page ----
   measure() {
@@ -168,6 +168,8 @@ class Zonko {
   wade(dt) {
     const g = this.inside, now = this.line()
     if (now) { this.lost = 0; g.row.l = now.l; const r = this.job?.state === 'in' ? now.r : Math.max(now.r, g.row.r); g.reach(g.row.r + (r - g.row.r) * (1 - Math.exp(-dt * 16))) } else this.lost += dt
+    // Where the app draws him seldom, his leap takes a little longer, so it's still a leap and not two places.
+    g.pace = clamp(this.beat / 42, 1, 1.35)
     if (this.job?.state === 'ok') g.please(); else if (this.job?.state === 'in') g.again()
     if (!g.leaving && (!this.job || this.lost > .5)) { const at = this.home(clamp(g.row.r + 30, 40, this.w - 40)); this.spot = at; g.leave({ x: at.x, y: Math.min(at.y, this.h - HALF) }) }
     g.step(dt)
@@ -468,13 +470,27 @@ class Zonko {
   // Him and the line as one piece of goo, with the words written on it again, since it covers them.
   drawInside() {
     const g = this.inside, { Box, Text } = this.surface.elements, put = gooPut(Box)
-    const out = gooBoxes(g.goo, this.h).map(put), { l, r, y } = g.row, from = l + 12, room = Math.floor((r - 46 - from) * DOT), cut = Math.max(0, g.shown - from), words = this.words
-    if (words && Text && room > 5 && cut < room / DOT) out.push(Box({ key: 'words', position: 'absolute', left: near((from + cut) * DOT), top: near((y - 12) * ROW), width: near(room - cut * DOT), height: 1.5, overflow: 'hidden', children: [
-      Box({ position: 'absolute', left: near(-cut * DOT), top: .25, width: room, height: 1, children: [Text({ color: '#e9eef4', wrap: 'truncate-end', children: [words.length > room ? `${words.slice(0, room - 1).trimEnd()}…` : words] })] })] }))
-    out.push(...gooEyes(g.ex.v + g.gx.v, g.ey.v + g.gy.v, clamp(g.lid.v, 0, .9), g.glad).filter((b) => b[1] < this.h).map(put))
+    const out = gooBoxes(g.goo, this.h).map(put), { l, r, y } = g.row, from = l + 12, room = Math.floor((r - 46 - from) * DOT), words = g.settled ? inShort(this.words ?? '', room) : ''
+    if (words && Text && room > 5) out.push(Box({ key: 'words', position: 'absolute', left: near(from * DOT), top: near((y - 12) * ROW), width: room, height: 1.5, overflow: 'hidden', children: [
+      Box({ position: 'absolute', left: 0, top: .25, width: room, height: 1, children: [Text({ color: '#e9eef4', wrap: 'truncate-end', children: [words] })] })] }))
+    // The same pair of eyes as long as they look the same, only moved.
+    const lid = Math.round(clamp(g.lid.v, 0, .9) * 12) / 12, key = `eyes${lid}${g.glad}`, ey = g.ey.v + g.gy.v
+    let eyes = this.cache.get(key)
+    if (!eyes) this.cache.set(key, eyes = gooEyes(12, 8, lid, g.glad).map(put))
+    if (ey + 6 < this.h) out.push(Box({ key: 'eyes', position: 'absolute', left: near((g.ex.v + g.gx.v - 12) * DOT), top: near((ey - 8) * ROW), width: near(24 * DOT), height: near(16 * ROW), children: eyes }))
     return Box({ width: '100%', height: '100%', children: out })
   }
   look() { if (this.inside) return `in${this.inside.time}`; return `${this.x?.toFixed(1)},${this.y?.toFixed(1)},${this.pose ? this.pose.name + this.pose.frame : this.clip + this.flip + pictureAt(this.clip, this.t * 30)},${Math.round((this.lean || 0) / 3)},${(this.tense || 0).toFixed(1)}` }
+}
+
+// The app's own words are in narrower letters than his, so they don't always fit. Then what's in brackets goes first, and after that
+// whole words from the end.
+function inShort(words, room) {
+  let text = words.trim()
+  if (text.length > room) text = text.replace(/\s*\([^)]*\)?\s*$/, '')
+  if (text.length <= room) return text
+  const cut = text.slice(0, room - 1), space = cut.lastIndexOf(' ')
+  return `${(space > room * .5 ? cut.slice(0, space) : cut).replace(/[\s,;:(-]+$/, '')}…`
 }
 
 // By a question he stopped a command for: out of a flat puddle he rises, wide awake, with orange eyes. The app takes away everything
@@ -494,7 +510,7 @@ function Sitting(surface) {
   const goo = { body: { x: mid, y, r: 6 + 17 * Math.min(1, out) }, box: { x: mid, y: floor, w: 20 + 72 * out, h: 12, r: 6 }, drops: [{ x: mid, y: floor - 6, r: 13 * out, l: 6, w: 0 }], wob: .5, time: t * .25 }
   const blink = t % 3.4 > 3.28 ? .9 : 0
   const put = gooPut(Box)
-  return Box({ width: '100%', height: '100%', children: [...gooBoxes(goo, high), ...gooEyes(mid, y - 1, blink, false, [255, 150, 62], 1.45)].map(put) })
+  return Box({ width: '100%', height: '100%', children: [...gooBoxes(goo, high), ...gooEyes(mid, y - 1, blink, false, [255, 150, 62], 1.45, 5)].map(put) })
 }
 
 export default function Roamer(props, surface) {
@@ -506,14 +522,17 @@ export default function Roamer(props, surface) {
     let last = Date.now(), wait = 0, seen = '', where = ''
     zonko.drawn = true; zonko.from = undefined; zonko.at = props.at; zonko.hidden = Boolean(props.tuck)
     surface.onPointer((e) => zonko.pointer(e))
-    surface.every(33, () => {
+    // Looked at often, so that the next drawing starts as soon as the last one is up. Waiting for a fixed beat made him miss every other one.
+    surface.every(15, () => {
       const now = Date.now()
+      if (now - last < 26) return
       // He only moves on once the last move has been drawn, and never further than his own width at a time. On a busy computer he gets
       // slower that way, where he used to be somewhere else all of a sudden.
       if (!zonko.drawn && now - last < 1000) return
       const going = zonko.fall ?? (zonko.go ? zonko : null), speed = going ? Math.hypot(going.vx || 0, going.vy || 0) : 0, dt = Math.min(zonko.inside ? .3 : .05, (now - last) / 1000, 34 / Math.max(1, speed))
       if (!surface.isWindowFocused && zonko.still) { last = now; return }      // nobody's looking
-      if (!zonko.busy && !zonko.held && now - last < (SLOW.includes(zonko.clip) ? 115 : 62)) return                // sitting still takes fewer looks
+      if (!zonko.busy && !zonko.held && now - last < (SLOW.includes(zonko.clip) ? 95 : 40)) return                // sitting still takes fewer looks
+      if (zonko.busy) zonko.beat += (clamp(now - last, 20, 140) - zonko.beat) * .12
       const passed = zonko.busy ? dt : Math.min(.25, (now - last) / 1000)
       last = now
       zonko.tick(passed)

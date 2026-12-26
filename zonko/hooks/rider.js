@@ -30,6 +30,12 @@ export function off(r) {
 }
 
 export const label = (input) => String(input?.description ?? input?.command ?? input?.file_path ?? input?.url ?? '')
+// What's written on him while he's in the line: the command in a few words, or what's being written, without the folders before it.
+export function inLineOf(call) {
+  const file = call?.input?.file_path ?? call?.input?.notebook_path
+  if (file) return `${call.tool === 'Write' ? 'Write' : 'Edit'} ${String(file).split(/[\\/]/).pop()}`.slice(0, 140)
+  return label(call?.input).split('\n')[0].slice(0, 140)
+}
 // How far the goo runs: about as far as the words do.
 export const widthOf = (input, room = 640) => Math.round(Math.min(room, 560, Math.max(190, label(input).length * 7.2 + 100)))
 

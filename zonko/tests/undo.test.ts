@@ -171,7 +171,7 @@ test('money asks even when it is switched off in saved data and Claude Code says
   for (const command of ['stripe payouts create', 'vercel domains buy a.com', 'node scripts/buy_storage.js', 'heroku addons:create x', 'powershell -File scripts/buy-more-storage.ps1']) {
     const verdict = await check('PowerShell', { command })
     expect(`${command}: ${verdict.decision}`).toBe(`${command}: ask`)
-    expect(verdict.reason).toMatch(/^Money: .*I always ask$/)
+    expect(verdict.reason).toMatch(/^Money: .*spends money$/)
   }
   for (const tool of ['mcp__host__upgrade_plan', 'mcp__host__add_seats', 'mcp__host__buy_credits', 'mcp__host__create_subscription']) expect((await check(tool, {})).decision).toBe('ask')
   for (const command of ['npm test', 'git status', 'mkdir a']) expect((await check('PowerShell', { command })).decision).toBe('allow')

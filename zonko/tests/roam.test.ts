@@ -34,7 +34,7 @@ test('he goes out into the chat once setup is done, and every picture of him can
     same = at && at.props.top < 37 && spot === before ? same + 1 : 0
     before = spot
   }
-  expect(count(await ui.drawn({ in: 'loose' }))).toBeGreaterThan(100)
+  expect(count(await ui.drawn({ in: 'loose' }))).toBeGreaterThan(30)
   expect(await row.find({ type: 'Svg' })).toBeUndefined()
   // Two quick clicks are a trick. Every picture on the way has to be one the app accepts.
   let most = 0, moved = 0, last = ''

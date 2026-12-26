@@ -6,6 +6,7 @@ const INK = '#07090d'
 const EDGE = ['', 'rgba(7,9,13,.2)', 'rgba(7,9,13,.4)', 'rgba(7,9,13,.6)', 'rgba(7,9,13,.8)']
 const THIN = ['', 'rgba(7,9,13,.33)', 'rgba(7,9,13,.67)']
 const SHEEN = ['', '#0f151b', '#1a262f', '#2b3f4b', '#4d6673', '#9ab0bb']      // light along the top, faint to bright
+const RIM = '#4a6a78'
 const COOL = '#2b5f6e', WARM = '#41377a', FOOT = '#1a1a2b'                                      // a breath of teal on his left, of violet on his right
 const melt = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25 }
 
@@ -41,6 +42,9 @@ function gooShape({ body, drops, box, wob = 0, time = 0 }) {
 }
 
 // The shape in boxes: [x, y, w, h, colour]. Dots of one colour beside each other are one box, and so are rows that are the same.
+// quick: while he moves, where nobody can tell five shades of light from two. The app takes about as long as there are boxes, so fewer
+// of them is what makes him smooth. lit: in the open, where black on a dark
+// chat gets lost, a thin cool light runs all the way round him.
 function gooBoxes(goo, high, most = 660, step = 1) {
   const f = gooShape(goo), { body, drops, box } = goo, out = []
   const all = [[body.x, body.y, body.r, 0], ...drops.map((d) => [d.x, d.y, Math.max(d.r, 0), d.l || 0]), ...(box ? [[box.x, box.y, box.h / 2, box.w / 2]] : [])].filter((a) => a[2] > .2)
@@ -50,11 +54,12 @@ function gooBoxes(goo, high, most = 660, step = 1) {
   const t = Math.max(0, Math.floor(Math.min(...all.map(([, y, r]) => y - r)) - pad)), b = Math.min(Math.ceil(high), Math.ceil(Math.max(...all.map(([, y, r]) => y + r)) + pad))
   const tone = (x, y, d) => {
     const arm = !box && Math.hypot(x - body.x, y - body.y) > body.r + 3       // plain: they're too thin for more
-    if (d > -.5) return (arm ? THIN[Math.round((.5 - d) * 3)] : EDGE[Math.round((.5 - d) * 5)]) ?? INK
+    if (d > -.5) return (arm || goo.quick ? THIN[Math.round((.5 - d) * 3)] : EDGE[Math.round((.5 - d) * 5)]) ?? INK
     if (d < -5.5 || arm) return INK
     const gx = f(x + .6, y) - f(x - .6, y), gy = f(x, y + .6) - f(x, y - .6), g = Math.sqrt(gx * gx + gy * gy) || 1, up = -gy / g, side = gx / g, deep = -d
     // A thin light just inside the top edge, brightest where he bulges, and nothing much anywhere else.
-    if (up > .25) return SHEEN[Math.round(clamp((1 - Math.abs(deep - 1.7) / 1.9) * (up * 3.1 + (Math.abs(side) > .06 ? .8 : 0)), 0, 5))] || INK
+    if (up > .25) { const k = clamp((1 - Math.abs(deep - 1.7) / 1.9) * (up * 3.1 + (Math.abs(side) > .06 ? .8 : 0)), 0, 5); return SHEEN[goo.quick ? (k > 1.1 ? 3 : 0) : Math.round(k)] || INK }
+    if (goo.lit && deep < 1.5) return RIM
     return deep < 1.7 ? (Math.abs(side) > .62 ? (side < 0 ? COOL : WARM) : FOOT) : INK
   }
   // Something solid underneath, or a screen that isn't at 100% shows a line where two boxes meet.
@@ -82,12 +87,12 @@ function gooBoxes(goo, high, most = 660, step = 1) {
 }
 
 // His eyes, smooth in the same way. lid: 0 open to 1 shut. glad: two little arches.
-function gooEyes(x, y, lid, glad, colour = [246, 251, 255], size = 1) {
-  const out = [], ink = [7, 9, 13], shade = Array.from({ length: 6 }, (_, k) => `rgb(${colour.map((c, i) => Math.round(ink[i] + (c - ink[i]) * k / 5)).join(',')})`)
+function gooEyes(x, y, lid, glad, colour = [246, 251, 255], size = 1, fine = 3) {
+  const out = [], ink = [7, 9, 13], shade = Array.from({ length: fine + 1 }, (_, k) => `rgb(${colour.map((c, i) => Math.round(ink[i] + (c - ink[i]) * k / fine)).join(',')})`)
   const hw = 3.5 * size, hh = 4.8 * size
   for (const side of [-1, 1]) {
     const cx = x + side * 5 * size, l = clamp(lid - (side > 0 ? .06 : 0), 0, .9), top = y - hh + l * 2 * hh, low = y + hh
-    if (!glad && low - top > 5) out.push([Math.round(cx - hw + 1.6), Math.round(top + 2), Math.round(2 * hw - 3.2), Math.round(low - top - 4), shade[5]])
+    if (!glad && low - top > 5) out.push([Math.round(cx - hw + 1.6), Math.round(top + 2), Math.round(2 * hw - 3.2), Math.round(low - top - 4), shade[fine]])
     for (let j = Math.floor(y - hh) - 1; j <= Math.ceil(low); j++) {
       let from = 0, was = 0
       for (let i = Math.floor(cx - hw) - 1; i <= Math.ceil(cx + hw) + 1; i++) {
@@ -95,7 +100,7 @@ function gooEyes(x, y, lid, glad, colour = [246, 251, 255], size = 1) {
         let d
         if (glad) d = py > y + 1.6 * size ? 9 : Math.abs(Math.hypot(px - cx, py - y - 1.4 * size) - 3.1 * size) - 1.05 * size
         else { const my = (top + low) / 2, h = (low - top) / 2, r = Math.min(hw, h), ux = Math.abs(px - cx) - hw + r, uy = Math.abs(py - my) - h + r; d = Math.hypot(Math.max(ux, 0), Math.max(uy, 0)) + Math.min(Math.max(ux, uy), 0) - r }
-        const k = Math.round(clamp(.5 - d, 0, 1) * 5)
+        const k = Math.round(clamp(.5 - d, 0, 1) * fine)
         if (k !== was) { if (was) out.push([from, j, i - from, 1, shade[was]]); from = i; was = k }
       }
     }
@@ -141,7 +146,7 @@ class Dive {
     const b = this.row, f = this.from, h = HIGH, cy = b.y, cx = b.r - h / 2, far = Math.hypot(cx - f.x, cy - f.y) || 1, nx = (cx - f.x) / far, ny = (cy - f.y) / far
     // A long way takes a little longer.
     const slow = clamp(far / 420, 1, 2.2), flying = this.phase === 'pour' ? this.t > .4 && this.t < .72 : this.phase === 'out' && this.t > .36 && this.t < .74
-    this.t += dt / (flying ? slow : 1); this.time += dt; this.swell.step(dt)
+    this.t += dt / (flying ? slow * (this.pace || 1) : 1); this.time += dt; this.swell.step(dt)
     const t = this.t, arc = Math.min(58, 14 + far * .17), drops = [], head = h * .56, rest = { x: b.r - 23, y: cy }, near = Math.min(1, 95 / far)
     let body, box = null, ride = false, wob = 0
     if (this.phase === 'pour') {
@@ -184,7 +189,7 @@ class Dive {
     const tx = ride ? body.x : rest.x, ty = ride ? body.y - 2 : rest.y - .5
     if (ride) { const k = Math.min(1, dt * 60); this.ex.v += (tx - this.ex.v) * k; this.ey.v += (ty - this.ey.v) * k; this.ex.s = this.ey.s = 0 } else { this.ex.to = tx; this.ey.to = ty; this.ex.step(dt); this.ey.step(dt) }
     this.gx.step(dt); this.gy.step(dt); this.lid.step(dt)
-    this.goo = { body, drops, box, wob, time: this.time }
+    this.goo = { body, drops, box, wob, time: this.time, quick: true, lit: !box }
   }
   // Three bits of goo thrown up where he goes in or comes out.
   splash(drops, t, x, y) {
@@ -202,6 +207,6 @@ class Dive {
     if (this.blink < 0) this.blink = 1.6 + Math.random() * 2.4
     this.lid.to = this.blink < .09 ? .9 : .12
   }
-  // Where the words may show, from the left: only where the goo has got to.
-  get shown() { const { box } = this.goo; return box && box.h > HIGH * .8 ? box.x - box.w / 2 + 4 : Infinity }
+  // The words are written on him only while he fills the whole line. On his way in or out they'd clash with the ones he uncovers.
+  get settled() { return Boolean(this.goo.box) && (this.phase === 'in' || (this.phase === 'pour' && this.hit && Math.abs(this.front.v - this.row.l) < 6)) }
 }

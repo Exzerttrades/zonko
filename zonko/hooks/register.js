@@ -1,11 +1,12 @@
 import { ANSWERS, answersText } from './answers.js'
 import { canMove, character, linePicture } from './character.js'
-import { addDone, fits, remember } from './check.js'
+import { addDone, fits, remember, inBrief, recall } from './check.js'
 import { ALWAYS, clash, narrowRule } from './classify.js'
+import { did, isPlan, finishText, leftOut, leftText } from './whole.js'
 import { BRIEF_AFTER, briefText, EXTRAS, fresh, helpedText, nextStep, OFFER, PING_AFTER, SAVERS, saw, TEXTS } from './extras.js'
 import { headStart, START } from './headstart.js'
 import { blind, edited, freshProof, ran, sendBack, unproven } from './proof.js'
-import { freshRider, label as said, off, ride, widthOf } from './rider.js'
+import { freshRider, inLineOf, off, ride, widthOf } from './rider.js'
 import { behind, installs } from './scripts.js'
 import { shorter, viewing } from './shorter.js'
 import { freshStuck, stuck, stuckText } from './stuck.js'
@@ -55,9 +56,13 @@ const TESTS = /^(?:cd [^&|;]+ && )?(?:(?:npm|pnpm|yarn|bun)(?: run)? test(?::[\w
 let asks = [] // what the person asked for lately, kept in memory only
 const odd = new Map() // tool_use_id -> why it isn't part of what was asked for, until it has run
 let extra = [] // what ran without being asked for, shown until the person has seen it
+let listed = false // whether all of it is shown, or one line
 let done = [] // the last few things that ran, kept in memory only
 let checked = { quiet: 0, asked: 0, blind: 0, last: [] } // this session: requests that ran, ones he brought to the person, ones he couldn't check
 let log = fresh() // what happened since the person last wrote, in memory only
+let acts = [] // what Claude did since the person last wrote, for the look back at the end
+let refused = false // the person said no to something in this turn, so of course it isn't done
+let turnOf = 0 // goes up with every message, so a late answer isn't shown under the wrong one
 let tip = null // { text, kind, label } above the message box: the summary, and the next step if there is one
 let pingTimer = null
 let proof = freshProof() // what really ran this session, to hold a "done" against
@@ -540,10 +545,14 @@ const has = (id) => Boolean(setup?.extras?.[id])
 // Sent when the person presses a button, so it's their word.
 async function tell($, kind) {
   const answering = tip?.answer ?? ''
+  const text = tip?.say ?? TEXTS[kind]
   tip = null
   $.ui.invalidate('ui.render')
-  asks = remember(asks, TEXTS[kind], answering)
-  await $.prompt.submit({ text: TEXTS[kind], ...(kind === 'loop' && { wait: false }) })
+  asks = remember(asks, text, answering)
+  acts = []
+  refused = false
+  turnOf += 1
+  await $.prompt.submit({ text, ...(kind === 'loop' && { wait: false }) })
 }
 
 async function hasTests($) {
@@ -564,12 +573,15 @@ const OUTSIDE = /^mcp__.*(?:run|exec|test|build|browser|shell|command|terminal|n
 async function save($, e, result) {
   if (!setup || result.deny) return result
   const worked = !result.isError
+  const no = /doesn't want to (?:proceed|take)|interrupted by user/i.test(result.text ?? '')
+  if (no) refused = true
+  if (has('whole')) acts = did(acts, e.tool, e, worked)
   const command = SHELLS.includes(e.tool) ? String(e.command ?? '') : ''
   if (['Edit', 'Write', 'NotebookEdit'].includes(e.tool)) { if (worked) edited(proof, String(e.file_path ?? e.notebook_path ?? '')) }
   else if (command) ran(proof, command, result.text, worked, Boolean(e.run_in_background || result.result?.backgroundTaskId))
   else if (OUTSIDE.test(e.tool)) blind(proof)
 
-  if (has('stuck') && !/doesn't want to (?:proceed|take)|interrupted by user/i.test(result.text ?? '')) {
+  if (has('stuck') && !no) {
     const n = stuck(seen, e.agentId ?? '', { tool: e.tool, what: String(target(e)), text: result.text, worked })
     if (n) {
       helped.stuck += 1
@@ -599,6 +611,17 @@ async function answerBetter($, yes) {
   $.ui.invalidate('ui.render')
 }
 
+// Haiku takes a second or two. Claude is done by then, so nobody waits, and an answer that comes after the next message is dropped.
+async function lookBack($, e) {
+  if (refused) return
+  const mine = turnOf
+  const missing = await leftOut($, asks, acts, e.answer)
+  if (mine !== turnOf || !missing?.length || !has('whole')) return
+  tip = { text: [tip && !tip.kind ? tip.text : '', leftText(missing)].filter(Boolean).join(' '), kind: 'whole', label: 'Ask Claude to finish', say: finishText(missing) }
+  react($, 'notice')
+  $.ui.invalidate('ui.render')
+}
+
 async function afterTurn($, e) {
   if (!SAVERS.some(has) && !(await $.store.get('better'))) better = true
   const step = has('next') ? nextStep(log, await hasTests($), e.answer) : null
@@ -623,6 +646,9 @@ export function register(on) {
     grounded = false
     long = false
     asks = []
+    acts = []
+    refused = false
+    turnOf += 1
     done = []
     odd.clear()
     extra = []
@@ -679,8 +705,12 @@ export function register(on) {
       proof.sent = 0
       letGo($)
     }
-    if (setup?.check && PEOPLE.includes(e.origin?.kind) && !e.command && !e.isMeta) {
-      const before = await $.session.messages({ last: 6 }).catch(() => [])
+    if (PEOPLE.includes(e.origin?.kind)) { acts = []; refused = false; extra = []; turnOf += 1 }
+    if ((setup?.check || has('whole')) && PEOPLE.includes(e.origin?.kind) && !e.command && !e.isMeta) {
+      // An older chat that's opened again, or an update of this plugin: he doesn't know what was asked before, and "do it all again" would mean nothing.
+      const fresh = !asks.length
+      const before = await $.session.messages({ last: fresh ? 400 : 6 }).catch(() => [])
+      if (fresh && Array.isArray(before)) asks = recall(before, e.text)
       const answering = Array.isArray(before) ? before.filter((m) => m.role === 'assistant' && m.text).at(-1)?.text : ''
       asks = remember(asks, e.text, answering)
     }
@@ -704,12 +734,12 @@ export function register(on) {
     if (!setup) return changed ? CHANGED : verdict
     if (e.tool_use_id) calls.set(e.tool_use_id, { tool: e.tool, input: e.input, group, entries, texts, moved, agentId: e.agentId, asked: false })
     // He goes in for what he looks at: not for reading and listing, which are over at once.
-    if (!e.isReadOnly && e.tool_use_id) goInto($, e.tool_use_id, 'in')
+    if (!e.isReadOnly && e.tool_use_id && !isPlan(e.tool)) goInto($, e.tool_use_id, 'in')
     // Looking at release notes isn't releasing. Reading a password file still counts.
     const harmless = e.isReadOnly && group !== 'secrets'
     // Money can't be switched off.
     if (!(group === 'money' || setup.always[group]) || harmless || verdict.decision === 'deny') return changed ? CHANGED : verdict
-    const why = `${group === 'money' ? `${where ? `${where.split(/[\\/]/).pop()} looks like it spends money` : 'this looks like it spends money'}, so I always ask` : 'you chose to always be asked'}`
+    const why = `${group === 'money' ? `${where ? `${where.split(/[\\/]/).pop()} looks like it spends money` : 'this looks like it spends money'}` : 'you chose to be asked'}`
     stopped($, e, group === 'money' ? `${why}.` : `${ALWAYS.find((a) => a.id === group).title}: ${why}.`)
     // An ask from here goes to the person even in Auto mode, where Claude Code would otherwise settle its own asks.
     return { decision: 'ask', reason: `${ALWAYS.find((a) => a.id === group).title}: ${why}` }
@@ -786,7 +816,8 @@ export function register(on) {
       odd.delete(e.tool_use_id)
       // Said once it has really run, and only then.
       if (setup?.check && !result.deny) {
-        extra = [...extra, `${why}.${worked ? '' : " It didn't finish, but part of it may have run."}`].slice(-3)
+        extra = [...extra, `${inBrief(why)}${worked ? '.' : ", but it didn't finish."}`].slice(-20)
+        if (extra.length === 1) listed = false
         checked.last = [...checked.last, `${worked ? 'Ran' : 'Started'}, though you didn't ask for it: ${why}`].slice(-5)
         react($, 'notice')
       }
@@ -843,6 +874,7 @@ export function register(on) {
       if (long && e.reason === 'answer') celebrate($, 'cheer')
       long = false
       if (setup && e.reason === 'answer') await afterTurn($, e)
+      if (has('whole') && e.reason === 'answer') lookBack($, e).catch(() => {})
     }
     return result
   })
@@ -864,7 +896,7 @@ export function register(on) {
     // roamer.js is told where the app cuts him off, and keeps below that.
     const height = Math.max(floatRows, Math.floor(e.viewport?.rows ?? 0))
     const { Box, Client } = $.ui.resolve(e)
-    const props = { n: play, seen: heard, kind: ['waiting', 'alert'].includes(mood) ? null : mood, tuck: Boolean(holding) || (mood === 'alert' && !rider.state), line: ['in', 'ok', 'out'].includes(rider.state) ? { state: rider.state, play: rider.play, words: said(calls.get(rider.id)?.input).split('\n')[0].slice(0, 140) } : null, at, working: e.props.isWorking, roam: !setup.stay, margin: maxColumns }
+    const props = { n: play, seen: heard, kind: ['waiting', 'alert'].includes(mood) ? null : mood, tuck: Boolean(holding) || (mood === 'alert' && !rider.state), line: ['in', 'ok', 'out'].includes(rider.state) ? { state: rider.state, play: rider.play, words: inLineOf(calls.get(rider.id)) } : null, at, working: e.props.isWorking, roam: !setup.stay, margin: maxColumns }
     return Box({
       width: 0,
       children: [Box({
@@ -911,7 +943,8 @@ export function register(on) {
     const below = await next(e)
     const quiet = setup && !holding && !news && !offer && !fewer && !extra.length && !tip && !better
     // Wherever he is in a command's line, he isn't here as well.
-    const away = !(holding && e.surface === 'desktop') && ((loose && e.surface === 'desktop') || Boolean(rider.state))
+    // In the desktop app that goes for the moment he climbs back out too: an empty place for him pushed the chat up.
+    const away = !(holding && e.surface === 'desktop') && (((loose || floats) && e.surface === 'desktop') || Boolean(rider.state))
     if (quiet && (away || setup.hidden || e.props.hasSurvey || !canMove($, e))) return below
     const { Box, Text, Button } = $.ui.resolve(e)
     const row = quiet
@@ -920,7 +953,8 @@ export function register(on) {
       ? [Text({ wrap: 'wrap', color: 'yellow', children: [`I stopped this one: ${holding.text}`] })]
       : setup && !news && extra.length
       ? [
-          Text({ wrap: 'wrap', children: [`Claude just did something you didn't ask for: ${extra.join(' And: ')}`] }),
+          Text({ wrap: 'wrap', children: [listed ? `You didn't ask for: ${extra.join(' ')}` : `${extra.length > 1 ? `${extra.length} things you didn't ask for, last` : "You didn't ask for this"}: ${extra.at(-1)}`] }),
+          ...(extra.length > 1 && !listed ? [Button({ key: 'extra-all', label: 'See all', onPress: () => { listed = true; $.ui.invalidate('ui.render') } })] : []),
           Button({ key: 'extra-ok', label: 'OK', onPress: () => { extra = []; $.ui.invalidate('ui.render') } }),
         ]
       : setup && !news && fewer
