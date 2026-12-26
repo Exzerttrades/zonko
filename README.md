@@ -4,7 +4,9 @@
 
 [zonko.company](https://zonko.company/) has a button that opens Claude with the install ready to send.
 
-You approve something in Claude Code. After you've approved that same thing once, twice or three times (you choose), Zonko saves the rule and Claude stops asking about it in that project. Money, passwords and keys, publishing and deleting keep asking.
+Fewer pop-ups in Claude Code, and the ones that matter still reach you. Claude Code's Auto mode runs the routine work. Zonko checks what it runs against what you asked for, and stops it for money or for something you never asked for.
+
+Rather be asked first? In cautious mode you approve something once, twice or three times (you choose), and then Claude stops asking about that same thing in that project.
 
 Not made or endorsed by Anthropic.
 
@@ -29,8 +31,8 @@ Claude Code may warn that a hook can approve or rewrite tool calls. It says that
 Then:
 
 1. Start a new session in the terminal, VS Code or the desktop app's Code tab.
-2. Set the mode to **Manual** or **Accept edits**. In Auto, Claude rarely asks, so there is nothing to learn.
-3. Zonko asks how many yeses he should wait for. Pick a number and he's on. **More choices**, or `/zonko` at any time, opens the full setup. If you don't see him, type `/zonko twice`.
+2. Zonko says what changes and waits. Press **Turn on** for the standard way, or **Cautious** to be asked first. Nothing changes until you press. If you don't see him, type `/zonko auto`.
+3. For the standard way, click **Manual** under the message box and pick **Auto**. A plugin can't do that for you.
 
 It needs Claude Code 2.1.292 or later (`claude --version`) and runs on your computer only, not in cloud sessions. It has been used on Windows 11 with the desktop app. It hasn't been tried on a Mac or Linux yet, so please open an issue if something breaks there.
 
@@ -38,23 +40,52 @@ It needs Claude Code 2.1.292 or later (`claude --version`) and runs on your comp
 
 | Type | What happens |
 | :- | :- |
-| `/zonko once`, `twice` or `three` | Turns it on, with that many approvals before it learns |
+| `/zonko auto` | Says what the standard way does. `/zonko auto yes` turns it on |
+| `/zonko cautious` | Asks first. Money, passwords, publishing and deleting always ask |
+| `/zonko once`, `twice` or `three` | Turns on learning, with that many approvals before it learns |
 | `/zonko daily` or `new` | Starting settings for someone who uses Claude Code most days, or is new to it |
 | `/zonko start` | Lists the routine work it found in this project. `/zonko start yes` stops Claude asking about it |
 | `/zonko answer Use TypeScript for new files` | Saves a standing answer of your own. `answer` alone shows them, `answer clear` removes them all |
 | `/zonko list` | Shows what it learned |
 | `/zonko show` | Zonko plays through his movements |
+| `/zonko trick` | Zonko does a trick |
+| `/zonko stay` or `/zonko roam` | Keeps him by the message box, or lets him roam the chat again |
+| `/zonko restore` | Lists the files Claude changed. `/zonko restore last` puts the newest one back, `/zonko restore 12` a certain one |
 | `/zonko undo 1` or `undo all` | Takes back one thing, or everything |
 | `/zonko off` | Stops learning. What it already learned stays until you undo it |
+
+## What runs without asking, and what still asks
+
+| | Standard, in Auto mode | Cautious, in Manual |
+| :- | :- | :- |
+| Commands and file edits that fit what you asked for | Run. This can include deleting, publishing and reading passwords, when they're part of the job | Ask, until you've allowed the same thing often enough |
+| Something you didn't ask for | Asks, and says why | Asks |
+| Money | Always asks. This can't be switched off | Always asks |
+| Deleting, publishing, passwords and keys | Ask only if you turn those on in `/zonko` | Always ask |
+| What Auto mode blocks by itself | Stays blocked | Not applicable |
+
+To tell what you asked for, Zonko sends Claude Haiku your last six messages, a short piece of what Claude said before a brief one like "yes", the request, and the text of any script it runs. This goes through your own Claude account and counts toward your plan. Zonko saves none of what it sends. In cautious mode none of this happens.
+
+He can miss things, and so can Auto mode. If he can't check a request he says so, and Auto mode decides alone. Switch at any time with `/zonko cautious` or `/zonko auto`.
 
 ## What it does
 
 - Counts only requests you were shown, said yes to, and that worked. Choosing Claude's own "always allow" option skips the counting, because Claude saves that rule itself.
 - Saves an exact rule: that one command, that one file, or reading that one website. A different command still asks.
 - Tells you each time it learns something, with an Undo button.
-- Zonko sits above the message box in the desktop app and VS Code, and reacts as he counts, learns or asks. Untick him in `/zonko` if you'd rather not see him. In a terminal he's a still picture inside `/zonko`, where the terminal can show pictures.
+- In the desktop app Zonko roams the chat. He rests where nothing is written, passes behind the words, and does a trick when your tests pass or a long job finishes. You can pick him up and throw him. In VS Code he sits above the message box. In both he reacts as he counts, learns or asks. Untick him in `/zonko` if you'd rather not see him. In a terminal he's a still picture inside `/zonko`, where the terminal can show pictures.
 - Keeps rules in the project's `.claude/settings.local.json`, so Claude Code itself enforces them and shows them in `/permissions`. Take one out there and Zonko forgets it too.
 - Sends nothing to anyone but Claude. Claude gets your standing answers, if you set any.
+
+## Putting a file back
+
+Before Claude's file tools change a file, Zonko keeps a copy, so `/zonko restore last` can put it back. If the file changed again since, he says so first. Putting back can be undone too.
+
+- **Covered:** files Claude edits, creates or overwrites with its file tools, up to 500 KB each. He keeps the newest 40 changes, or about 1.5 MB, across your projects.
+- **Not covered:** files changed or deleted by a command or script, password and key files, bigger files, and anything done while Zonko is off.
+- **Can't be undone this way:** anything that left your computer, such as a message, a payment or a published site.
+
+The copies stay on your computer, in Zonko's saved data in your Claude folder. They have no say in what Claude asks you about.
 
 ## The head start
 
@@ -78,7 +109,7 @@ They are preferences, not permissions. The plugin never answers a question for y
 
 ## What it never learns
 
-- Money, passwords and keys, publishing, and deleting. These ask every time, in Auto mode too, unless you untick them in setup. Then Claude's usual settings decide.
+- Money, passwords and keys, publishing, and deleting. They're never learned. In cautious mode they ask every time, in Auto mode too.
 - An `npm run` command whose script does one of those. It reads the script to check, every time.
 - Files that run as commands, such as `package.json` or a `.bat` file, and any file that a learned command runs.
 - Any command outside a short list of everyday ones: running the project's own scripts, tests, builds, formatting, installing what the project already lists, and basic git. Installing something new, moving files or changing servers always asks.
@@ -94,4 +125,4 @@ These groups are recognised by how commands are normally written, so an unusual 
 
 ## Read the code
 
-A mod runs with your permissions, so look before you install. It's five short files in `hooks/`, plus the character, with no dependencies and no network requests. Found a command it should have asked about? Please open an issue.
+A mod runs with your permissions, so look before you install. It's a few short files in `hooks/`, plus the character, with no dependencies. The only thing it sends is the check in `check.js`, to Claude Haiku through your own Claude account. Found a command it should have asked about? Please open an issue.
