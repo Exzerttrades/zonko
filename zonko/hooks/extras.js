@@ -8,9 +8,9 @@ export const EXTRAS = [
   { id: 'proof', title: 'Check "done"', text: "when Claude says something passed that failed or never ran, he sends it back once" },
 ]
 
-// These three save Claude work, so they're offered together, once, and turned on with one press.
+// These three watch how Claude works, so they're offered together, once, and turned on with one press.
 export const SAVERS = ['shorter', 'stuck', 'proof']
-export const OFFER = "New: I can keep Claude from wasting your usage. I cut the noise from what commands print, tell Claude when the same error keeps coming back, and if it says something passed that didn't, or never ran, I send it back once to check. That one uses a little more of your plan. The full output stays in a temporary file on this computer."
+export const OFFER = "New: I can keep an eye on how Claude works. I tell it when the same error keeps coming back, and if it says something passed that didn't, or never ran, I send it back once to check. That one uses a little more of your plan. When a command prints a lot of noise, I cut that too, and the full output stays in a temporary file on this computer."
 export const helpedText = ({ left, stuck, sent }) => [
   left >= 4000 && `cut about ${(Math.round(left / 4000) * 1000).toLocaleString('en-US')} tokens of noise`,
   stuck && `stepped in ${stuck === 1 ? 'once' : `${stuck} times`} when Claude was stuck`,

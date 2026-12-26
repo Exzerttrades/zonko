@@ -24,7 +24,17 @@ Or run the same thing from your shell:
 claude plugin install zonko --marketplace https://zonko.company/marketplace.json
 ```
 
-**Windows, with only the Claude desktop app:** download [zonko-windows.zip](https://github.com/Exzerttrades/zonko/raw/main/dist/zonko-windows.zip), right-click it, choose **Extract All**, then double-click **Install**. Windows may warn that it doesn't recognise the file, because it isn't signed.
+**With only the Claude desktop app:** open a new chat in the Code tab and send this. Claude may stop and ask before it installs, and you decide. Tried on Windows 11.
+
+```text
+Install the Zonko plugin for me by running this one command:
+
+claude plugin install zonko --marketplace https://zonko.company/marketplace.json
+
+If "claude" isn't found, run it with the Claude Code program you're already running in. The CLAUDE_PID environment variable holds its process id, so you can look up its path. Don't change anything else. When it's done, tell me to open a new chat.
+```
+
+**Windows, by double-click (not tried from start to finish yet):** download [zonko-windows.zip](https://github.com/Exzerttrades/zonko/raw/main/dist/zonko-windows.zip), right-click it, choose **Extract All**, then double-click **Install**. Windows may warn that it doesn't recognise the file, because it isn't signed.
 
 Claude Code may warn that a hook can approve or rewrite tool calls. It says that about plugins that check commands, because it can't tell what they do. Zonko never approves a request for you. He only makes Claude ask more often, and saves a rule after your own yeses or `/zonko start yes`.
 
@@ -87,12 +97,12 @@ He can miss things, and so can Auto mode. If he can't check a request he says so
 
 ## Extras
 
-Six switches in `/zonko`, all off until you tick them. None of them asks a model. The last three save Claude work, and Zonko offers them together, once.
+Six switches in `/zonko`, all off until you tick them. None of them asks a model. The last three watch how Claude works, and Zonko offers them together, once.
 
 - **Sum up a long turn.** After a turn of three minutes or more, one line says what ran, what changed and how the tests went.
 - **Offer the next step.** One press to say "keep going" when that's all Claude asks, to run the tests when code changed since they last passed, to fix them when they fail, or to make Claude try another way when the same command has failed three times.
 - **Ping me when Claude waits.** A notification when a question has waited a minute, or a long turn has finished.
-- **Cut noise from command output.** Claude pays for everything a command prints, again at each later step. Zonko takes out progress bars, colour codes, the same line over and over, and long lists of passed tests, downloads and installs. Lines about errors and warnings stay word for word, output of a command that failed isn't touched, and neither is a file or a diff Claude reads. The full output goes to a file in Claude's temporary folder on your computer, and Claude is told where.
+- **Cut noise from command output.** Claude pays for everything a command prints, again at each later step. Zonko takes out progress bars, colour codes, the same line over and over, and long lists of passed tests, downloads and installs. Lines about errors and warnings stay word for word, output of a command that failed isn't touched, and neither is a file or a diff Claude reads. The full output goes to a file in Claude's temporary folder on your computer, and Claude is told where. Claude often keeps output short by itself, and then there's nothing for him to cut.
 - **Step in when Claude is stuck.** When the same error comes back a third time, Zonko adds a note beside it: write down what's known and what's ruled out, then try another way. At the sixth he tells Claude to stop and come to you. Different errors are progress, so he leaves those alone.
 - **Check "done".** Zonko keeps a list of the tests, builds and checks that really ran. If Claude ends with "all tests pass" and the last run failed, or none ran since the code changed, he sends it back once to run them or say they weren't run. That takes a little more of your plan. It only covers what he can look up: a job done halfway or the wrong way still needs your eye.
 
@@ -143,7 +153,9 @@ Run `claude plugin marketplace update zonko`, then `claude plugin update zonko@z
 
 **0.15.1** makes him about twice as quick to draw inside a command's line, so he stays smooth in a wide window.
 
-**0.15.0** is the big one. In the standard way only money pops up now. If Claude does something you didn't ask for, it runs and Zonko tells you after. He roams the chat in the desktop app, and dives into the line of a command while it runs. Six extras are new, all off until you tick them. Three of them save Claude work: less noise from commands, a nudge when Claude is stuck, and a check when it says "done". He also recognises far more ways to spend money. If you're updating, your settings stay as they were.
+**0.15.2** also cuts noise when Claude adds a word of its own to a command, such as an exit code. The three extras that watch Claude no longer claim to save usage: in 12 test runs on small jobs they had nothing to do. The README has an install for people with only the desktop app.
+
+**0.15.0** is the big one. In the standard way only money pops up now. If Claude does something you didn't ask for, it runs and Zonko tells you after. He roams the chat in the desktop app, and dives into the line of a command while it runs. Six extras are new, all off until you tick them. Three of them watch how Claude works: less noise from commands, a nudge when Claude is stuck, and a check when it says "done". He also recognises far more ways to spend money. If you're updating, your settings stay as they were.
 
 **0.12.2** recognises more ways to delete files in PowerShell, and a learned `npm install` asks again when the project's package registry changes.
 

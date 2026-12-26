@@ -54,4 +54,10 @@ export function shorter(text) {
 
 // Output that is the content of something, which Claude may be about to edit or quote. That stays exactly as it was.
 const VIEW = /^(?:sudo )?(?:cat|bat|sed|awk|head|tail|less|more|nl|grep|egrep|rg|ag|jq|yq|xxd|od|hexdump|strings|diff|find|fd|ls|tree|echo|printf|env|printenv|type|Get-Content|gc|Select-String|git (?:-C \S+ )?(?:diff|show|log|blame|grep|status|cat-file)|gh (?:api|pr|issue)|curl|wget|sqlite3|psql|mysql)\b/i
-export const viewing = (command) => String(command ?? '').split(/&&|\|\||;|\n/).some((part) => VIEW.test(part.trim().replace(/^(?:\w+=\S* )+/, '')))
+// A plain echo beside the real command only says a word of its own, like `npm test; echo "exit $?"`.
+const SAYS = /^(?:echo|printf|Write-Output|Write-Host)\b(?!.*(?:\$\(|`|[|<>]))|^(['"])[^'"]*\1$/i
+export function viewing(command) {
+  const parts = String(command ?? '').split(/&&|\|\||;|\n/).map((part) => part.trim().replace(/^(?:\w+=\S* )+/, '')).filter(Boolean)
+  const real = parts.filter((part) => !SAYS.test(part))
+  return !real.length || real.some((part) => VIEW.test(part))
+}
