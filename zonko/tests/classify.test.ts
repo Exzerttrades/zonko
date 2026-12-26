@@ -68,6 +68,9 @@ test('sorts sensitive requests into groups', async () => {
     expect(sensitive('Bash', { command })).toBe(null)
   expect(sensitive('Bash', { command: 'git commit -m "add form"' })).toBe(null)
   expect(sensitive('Read', { file_path: '/a/environment.js' })).toBe(null)
+  // Ordinary settings are read all day. Only a listing of them all, or one named like a secret, counts.
+  for (const command of ['(Get-Process -Id $env:CLAUDE_PID).Path', 'Copy-Item a $env:TEMP', 'cd $env:USERPROFILE']) expect(sensitive('PowerShell', { command })).toBe(null)
+  for (const command of ['gci env:', 'Get-ChildItem Env:\\', 'gci env:*', 'gci env: | sort', 'echo $env:OPENAI_API_KEY', '$env:GITHUB_TOKEN', '${env:DB_PASSWORD}', '(gi env:$name).Value']) expect(sensitive('PowerShell', { command })).toBe('secrets')
 })
 
 test('learns nothing outside everyday project commands', async () => {
