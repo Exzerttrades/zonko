@@ -394,18 +394,26 @@ const melt = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; retu
 // strand that ties it to the body. box: x y from its middle, w h r.
 function gooShape({ body, drops, box, wob = 0, time = 0 }) {
   const list = drops.map((d) => ({ ...d, ex: d.x - body.x, ey: d.y - body.y })).map((d) => ({ ...d, ll: d.ex * d.ex + d.ey * d.ey + .01, len: Math.hypot(d.ex, d.ey) || 1 }))
+  // This runs for every dot along his edge, so it skips a drop that's too far off to melt into him, and takes plain square roots:
+  // Math.hypot is many times slower.
   return (x, y) => {
-    let d = body.r > .2 ? Math.hypot(x - body.x, y - body.y) - body.r : 1e3
+    const bx = x - body.x, by = y - body.y
+    let d = body.r > .2 ? Math.sqrt(bx * bx + by * by) - body.r : 1e3
     for (const q of list) {
-      if (q.r > .2) { let v = x - q.x; v -= clamp(v, -(q.l || 0), q.l || 0); d = melt(d, Math.hypot(v, y - q.y) - q.r, 9) }
+      if (q.r > .2) {
+        let v = x - q.x; const u = y - q.y, near = d + 9 + q.r
+        v -= clamp(v, -(q.l || 0), q.l || 0)
+        if (Math.abs(v) < near && Math.abs(u) < near) d = melt(d, Math.sqrt(v * v + u * u) - q.r, 9)
+      }
       if (q.w > .05) {
-        const vx = x - body.x, vy = y - body.y, h = clamp((vx * q.ex + vy * q.ey) / q.ll, 0, 1), b = (q.bend || 0) * Math.sin(h * 3.1416), c = Math.abs(h * 2 - 1)
-        d = melt(d, Math.hypot(vx + q.ey / q.len * b - q.ex * h, vy - q.ex / q.len * b - q.ey * h) - q.w * (1 + 1.6 * c ** 4), 5)
+        const h = clamp((bx * q.ex + by * q.ey) / q.ll, 0, 1), b = (q.bend || 0) * Math.sin(h * 3.1416), c = Math.abs(h * 2 - 1)
+        const v = bx + q.ey / q.len * b - q.ex * h, u = by - q.ex / q.len * b - q.ey * h
+        d = melt(d, Math.sqrt(v * v + u * u) - q.w * (1 + 1.6 * c ** 4), 5)
       }
     }
     if (box) {
-      const vx = x - box.x, vy = y - box.y, r = Math.min(box.r, box.w / 2, box.h / 2), ux = Math.abs(vx) - box.w / 2 + r, uy = Math.abs(vy) - box.h / 2 + r
-      let b = Math.hypot(Math.max(ux, 0), Math.max(uy, 0)) + Math.min(Math.max(ux, uy), 0) - r
+      const vx = x - box.x, vy = y - box.y, r = Math.min(box.r, box.w / 2, box.h / 2), ux = Math.abs(vx) - box.w / 2 + r, uy = Math.abs(vy) - box.h / 2 + r, ox = Math.max(ux, 0), oy = Math.max(uy, 0)
+      let b = Math.sqrt(ox * ox + oy * oy) + Math.min(Math.max(ux, uy), 0) - r
       if (wob) b += wob * Math.sin(vx * .045 + time * 17) * Math.cos(vy * .05 - time * 13)
       d = melt(d, b, 14)
     }
@@ -425,7 +433,7 @@ function gooBoxes(goo, high, most = 660, step = 1) {
     const arm = !box && Math.hypot(x - body.x, y - body.y) > body.r + 3       // plain: they're too thin for more
     if (d > -.5) return (arm ? THIN[Math.round((.5 - d) * 3)] : EDGE[Math.round((.5 - d) * 5)]) ?? INK
     if (d < -5.5 || arm) return INK
-    const gx = f(x + .6, y) - f(x - .6, y), gy = f(x, y + .6) - f(x, y - .6), g = Math.hypot(gx, gy) || 1, up = -gy / g, side = gx / g, deep = -d
+    const gx = f(x + .6, y) - f(x - .6, y), gy = f(x, y + .6) - f(x, y - .6), g = Math.sqrt(gx * gx + gy * gy) || 1, up = -gy / g, side = gx / g, deep = -d
     // A thin light just inside the top edge, brightest where he bulges, and nothing much anywhere else.
     if (up > .25) return SHEEN[Math.round(clamp((1 - Math.abs(deep - 1.7) / 1.9) * (up * 3.1 + (Math.abs(side) > .06 ? .8 : 0)), 0, 5))] || INK
     return deep < 1.7 ? (Math.abs(side) > .62 ? (side < 0 ? COOL : WARM) : FOOT) : INK
