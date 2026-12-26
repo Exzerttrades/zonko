@@ -92,13 +92,13 @@ const ZonkoArms = (() => {
   // Across the middle of the page: an arm sticks high up ahead and he swings under it. A long way is one swing after another, the next
   // arm already flying while he comes up the far side.
   class Swing {
-    constructor(to, { strong = 1, foot = 0, top = 60 } = {}) { Object.assign(this, { to, strong, foot, top, at: 'throw', t: 0, k: 0, s: 0, arms: [], tense: 0, quick: true }); }
+    constructor(to, { strong = 1, foot = 0, top = 60, floor = 1e9 } = {}) { Object.assign(this, { to, strong, foot, top, floor, at: 'throw', t: 0, k: 0, s: 0, arms: [], tense: 0, quick: true }); }
     begin(c) {
       const dx = this.to.x - c.x, dy = this.to.y - c.y; this.total = Math.hypot(dx, dy); this.n = this.total <= 185 ? 1 : Math.max(2, Math.round(Math.abs(dx) / 250)); this.pts = [];
       for (let i = 0; i <= this.n; i++) this.pts.push({ x: c.x + dx * i / this.n, y: c.y + dy * i / this.n - (i && (i < this.n || this.foot) ? 12 : 0) });
       this.hold = Array.from({ length: this.n }, (_, i) => { const a = this.pts[i], b = this.pts[i + 1], w = Math.abs(b.x - a.x); return { x: (a.x + b.x) / 2 + (b.x - a.x) * .06, y: Math.max(this.top, Math.min(a.y, b.y) - Math.max(70, Math.min(210, w * .55))) }; });
     }
-    shift(d) { for (const p of [...this.pts || [], ...this.hold || [], this.to]) p.y += d; }
+    shift(d) { this.floor += d; for (const p of [...this.pts || [], ...this.hold || [], this.to]) p.y += d; }
     reach(arms, c, k) { const h = this.hold[k], far = Math.hypot(h.x - c.x, h.y - c.y); return this.arms[k] = arms.tug(c, h.x, h.y, (.12 + far / 2300) / (.6 + .4 * this.strong)); }
     let_go() { for (const a of this.arms) if (a) a.home = true; }
     step(dt, c, arms) {
@@ -109,7 +109,7 @@ const ZonkoArms = (() => {
       if (this.at === 'tense') { this.tense = Math.min(1, this.t / .13); a.taut = this.tense; if (this.t > .13) { this.at = 'swing'; this.tense = 0; } return still; }
       if (this.at === 'drop') { const u = Math.min(1, this.t / .09); if (u === 1) { this.done = true; this.hitAt = 420; } return { x: this.to.x, y: q.y + (this.to.y - q.y) * u * u, dx: 0, dy: 1, vx: 0, vy: 130, lean: 0 }; }
       const t0 = Math.atan2(p.x - h.x, p.y - h.y), t1 = Math.atan2(q.x - h.x, q.y - h.y), r0 = Math.hypot(p.x - h.x, p.y - h.y), r1 = Math.hypot(q.x - h.x, q.y - h.y);
-      const pos = s => { const t = t0 + (t1 - t0) * s, r = r0 + (r1 - r0) * s - Math.sin(s * Math.PI) * Math.min(26, r0 * .12); return { x: h.x + Math.sin(t) * r, y: h.y + Math.cos(t) * r, t }; };
+      const pos = s => { const t = t0 + (t1 - t0) * s, r = r0 + (r1 - r0) * s - Math.sin(s * Math.PI) * Math.min(26, r0 * .12); return { x: h.x + Math.sin(t) * r, y: Math.min(this.floor, h.y + Math.cos(t) * r), t }; };
       const b = pos(this.s), fall = Math.max(0, b.y - Math.min(p.y, q.y)), v = Math.min(980, Math.sqrt((k ? 330 : 190) ** 2 + 2 * 2300 * fall)) * (.75 + .25 * this.strong);       // fastest at the bottom
       const span = Math.max(30, Math.abs(t1 - t0) * (r0 + r1) / 2); this.s = Math.min(1, this.s + v * dt / span);
       const e = pos(this.s), dx = e.x - b.x, dy = e.y - b.y, d = Math.hypot(dx, dy) || 1; if (a) a.taut = 1;
@@ -131,16 +131,25 @@ const ZonkoTricks = (() => {
   function tick(s, a) {
     s.t += H;
     if (a.k === 'coil') return s.t >= a.T;
+    if (a.k === 'cling') { s.vx = 0; s.vy = a.slide * Math.min(1, s.t * 6); s.y += s.vy * H; return s.t >= a.T; }       // stuck to the side, sliding down it
+    if (a.k === 'skid') { const v = a.d * a.v * Math.max(0, 1 - s.t / a.T); s.vx = v; s.vy = 0; s.x += v * H; return s.t >= a.T; }
+    if (a.k === 'reel') {                    // hauled in on one arm, faster and faster
+      const dx = a.x - s.x, dy = a.y - s.y; s.vx += (dx * 52 - s.vx * 7) * H; s.vy += (dy * 52 - s.vy * 7) * H; s.x += s.vx * H; s.y += s.vy * H;
+      if (s.t > 1.4) s.bad = true; return Math.hypot(dx, dy) < 30;
+    }
     if (a.k === 'rope') {                    // on an arm. He leans into it on the way through, so every swing is quicker than the last
-      const push = a.wind ? Math.sign(s.w) || a.d : a.d;
-      s.w += (-G * Math.sin(s.th) + push * a.pump * Math.max(0, Math.cos(s.th))) / s.r * H;
+      const push = a.wind || a.keep ? Math.sign(s.w) || a.d : a.d, was = s.w, old = a.keep && s.turned < a.keep;
+      s.w += (-G * Math.sin(s.th) + push * (old ? 0 : a.pump) * Math.max(0, Math.cos(s.th))) / s.r * H;
+      if (a.keep) { if (old) s.w *= 1 - .22 * H; if (was * s.w < 0) s.turned++; }       // lets it swing for a bit, then starts to push
       s.w = clamp(s.w, -MOST / s.r, MOST / s.r); s.th += s.w * H;
       let up = 0; if (a.reel && s.t < .4) { up = a.reel * Math.sin(s.t / .4 * Math.PI) * 1.571 / .4; const r = s.r - up * H; s.w *= (s.r / r) ** 1.2; s.r = r; }       // the first one lifts him off his feet
       const c = Math.cos(s.th), n = Math.sin(s.th);
       s.x = a.x + n * s.r; s.y = a.y + c * s.r; s.vx = c * s.r * s.w - n * up; s.vy = -n * s.r * s.w - c * up;
-      if (!a.wind && s.t > .15 && a.d * s.w < .3 || s.t > (a.wind ? 3 : 1.7)) s.bad = true;
+      if (!a.wind && !a.keep && s.t > .15 && a.d * s.w < .3 || s.t > (a.keep ? 5.5 : a.wind ? 3 : 1.7)) s.bad = true;
+      if (a.keep) return !old && Math.abs(s.th) >= a.rel && s.th * s.w > 0;
       return (a.wind ? Math.abs(s.th) : a.d * s.th) >= a.rel + (a.loop ? TURN : 0);
     }
+    if (a.k === 'toss' && s.t >= a.T) return true;
     const g = a.k === 'fly' ? fall(s.vy) : G;
     s.vy += g * H; s.x += s.vx * H; s.y += s.vy * H;
     if (a.k === 'glide') {                   // between two arms. The next one goes tight at the closest point, so there's no jerk
@@ -148,19 +157,21 @@ const ZonkoTricks = (() => {
       if (s.t > .9) s.bad = true; return false;
     }
     if (s.t > 2.5) s.bad = true;
+    if (a.k === 'toss') return false;
+    if (a.k === 'wall') { if (a.d > 0 ? s.x >= a.x : s.x <= a.x) { s.x = a.x; return true; } return false; }
     return s.vy > 0 && s.y >= a.y;
   }
   function begin(s, a) {
-    s.t = 0;
+    s.t = 0; s.turned = 0;
     if (a.k === 'rope') { s.r = Math.hypot(s.x - a.x, s.y - a.y) || 1; s.th = Math.atan2(s.x - a.x, s.y - a.y); s.w = (s.vx * Math.cos(s.th) - s.vy * Math.sin(s.th)) / s.r + (a.kick || 0); }
     if (a.k !== 'coil') { s.vx = a.vx ?? s.vx; s.vy = a.vy ?? s.vy; }
   }
   // Runs one part to its end, inside the box or not at all.
   function run(s, a, box) {
     begin(s, a);
-    for (let i = 0; i < 900; i++) {
+    for (let i = 0; i < 1500; i++) {
       const end = tick(s, a);
-      if (s.bad || i % 6 === 0 && a.k !== 'coil' && (s.x < box.l || s.x > box.r || s.y < box.t || s.y > box.b)) return false;
+      if (s.bad || i % 6 === 0 && a.k !== 'coil' && a.k !== 'cling' && (s.x < box.l - (a.k === 'wall' ? 3 : 0) || s.x > box.r + (a.k === 'wall' ? 3 : 0) || s.y < box.t || s.y > box.b)) return false;
       if (end) { a.T = s.t; return true; }
     }
     return false;
@@ -184,13 +195,13 @@ const ZonkoTricks = (() => {
   const MAKE = {
     // The big one: arm to arm across the page, maybe once right round the last one, let go on the way up, backflip.
     run(from, box, lands) {
-      box = { ...box, b: Math.max(box.b, from.y + 46) };
-      const s = { x: from.x, y: from.y, vx: 0, vy: 0, t: 0 }, acts = [{ k: 'coil', T: .24 }], d = Math.random() < (box.r - from.x) / (box.r - box.l) ? 1 : -1;       // towards where there's more page
-      const n = 2 + Math.floor(Math.random() * 3), loop = Math.random() < .55, leap = Math.random() < .7; let far = 0;       // off his feet with a jump, or straight up onto the arm
+      box = { ...box, b: Math.max(box.b, from.y + 18) };
+      const thrown = from.vx !== undefined, s = { x: from.x, y: from.y, vx: from.vx || 0, vy: from.vy || 0, t: 0 }, acts = thrown ? [] : [{ k: 'coil', T: .24 }], d = thrown ? Math.sign(from.vx) || 1 : Math.random() < (box.r - from.x) / (box.r - box.l) ? 1 : -1;       // towards where there's more page, or where you threw him
+      const n = (thrown ? 1 : 2) + Math.floor(Math.random() * 3), loop = Math.random() < .55, leap = thrown || Math.random() < .7; let far = 0;       // off his feet with a jump, or straight up onto the arm
       for (let i = 0; i < n; i++) {
         const last = i === n - 1; let A;
         if (i || leap) {                     // where he'll be in a moment, and an arm that goes tight right there, straight across his way
-          const v = i ? {} : { vx: d * rnd(140, 420), vy: -lift(rnd(40, 200)) }, vx = v.vx ?? s.vx, up = v.vy ?? s.vy, t = Math.max(.17, -up / G) + rnd(-.02, .26), vy = up + G * t, V = Math.hypot(vx, vy), r = last && loop ? rnd(62, 112) : rnd(66, 215);
+          const v = i || thrown ? {} : { vx: d * rnd(140, 420), vy: -lift(rnd(40, 200)) }, vx = v.vx ?? s.vx, up = v.vy ?? s.vy, t = Math.max(.17, -up / G) + rnd(-.02, .26), vy = up + G * t, V = Math.hypot(vx, vy), r = last && loop ? rnd(62, 112) : rnd(66, 215);
           A = { x: s.x + vx * t + d * vy / V * r, y: s.y + up * t + G * t * t / 2 - Math.abs(vx) / V * r };
           if (A.y < 20 || A.x < box.l - 6 || A.x > box.r + 6) return null;
           const g = { k: 'glide', ...A, ...v }; if (!run(s, g, box)) return null; acts.push(g);
@@ -221,11 +232,82 @@ const ZonkoTricks = (() => {
       return { acts: [{ k: 'coil', T: .62, sling: true }, { k: 'fly', x: l.x, y: l.y, vx, vy, T, flips: turns(T), d }], land: l, score: Math.min(2, Math.abs(l.x - from.x) / 150) + T, T: T + .6 };
     },
   };
+  // To a landing from a standing start: this high, then down onto it.
+  const jump = (from, to, h, flips) => { const vy = -lift(h), T = airtime(vy, to.y - from.y), vx = (to.x - from.x) / T; return { k: 'fly', x: to.x, y: to.y, vx, vy, T, flips: flips ?? turns(T), rev: Math.random() < .4, d: vx < 0 ? -1 : 1 }; };
+  const pick = l => l[Math.floor(Math.random() * l.length)], fine = (from, a, h, box, most = 640) => Math.abs(a.vx) < most && from.y - h > box.t && from.y - h < a.y - 22 && a.T < 1.7;
+  // Down onto a landing with the speed he already has.
+  function arrive(s, lands, box, lo = .5, hi = 1.5) {
+    if (s.vy < 0 && s.y - s.vy * s.vy / 2 / G < box.t) return null;       // he'd go out of sight
+    const l = []; for (const p of lands) { const T = airtime(s.vy, p.y - s.y), k = (p.x - s.x) / (s.vx * T); if (T > .1 && T < 1.5 && Math.abs(p.x - s.x) / T < 1200 && (k > lo && k < hi || Math.abs(p.x - s.x) < 34 && Math.abs(s.vx) < 160)) l.push({ p, act: { k: 'fly', x: p.x, y: p.y, vx: (p.x - s.x) / T, vy: s.vy, T, flips: T > .5 ? 1 : 0, d: s.vx < 0 ? -1 : 1 } }); }
+    return l.length ? pick(l) : null;
+  }
+  Object.assign(MAKE, {
+    // Catches hold of something and just keeps swinging, for the fun of it.
+    keep(from, box, lands) {
+      box = { ...box, b: Math.max(box.b, from.y + 18) };
+      const thrown = from.vx !== undefined, d = thrown ? Math.sign(from.vx) || 1 : Math.random() < .5 ? 1 : -1, s = { x: from.x, y: from.y, vx: from.vx || 0, vy: from.vy || 0, t: 0 }, v = thrown ? {} : { vx: d * rnd(180, 460), vy: -lift(rnd(50, 170)) };
+      const vx = v.vx ?? s.vx, up = v.vy ?? s.vy, t = Math.max(.17, -up / G) + rnd(-.02, .3), vy = up + G * t, V = Math.hypot(vx, vy), r = rnd(70, 190), A = { x: s.x + vx * t + d * vy / V * r, y: s.y + up * t + G * t * t / 2 - Math.abs(vx) / V * r }; if (A.y < 18) return null;
+      const g = { k: 'glide', ...A, ...v }, rope = { k: 'rope', ...A, d, keep: 2 + Math.floor(Math.random() * 3), rel: rnd(.75, 1.1), pump: rnd(900, 2200) }; if (!run(s, g, box) || !run(s, rope, box)) return null;
+      const end = finish(s, lands, box); return end && { acts: [...thrown ? [] : [{ k: 'coil', T: .2 }], g, rope, end.act], land: end.land, score: end.score + Math.min(3, rope.T), T: g.T + rope.T + end.act.T };
+    },
+    // Ledge to ledge to ledge, a flip on every jump.
+    chain(from, box, lands) {
+      const acts = [], n = 2 + Math.floor(Math.random() * 2), seen = new Set(); let at = from, far = 0;
+      for (let i = 0; i < n; i++) {
+        const l = pick(lands), h = rnd(54, 120), a = jump(at, l, h), gap = Math.hypot(l.x - at.x, l.y - at.y); if (seen.has(l) || gap < 60 || !fine(at, a, h, box, 560) || !a.flips) return null;
+        seen.add(l); far += gap; acts.push({ k: 'coil', T: i ? .12 : .17, ...i ? { hit: 1 } : {} }, a); at = l;
+      }
+      return { acts, land: at, score: Math.min(4, far / 160), T: n };
+    },
+    // Into the edge of the page, sticks, slides, kicks off it.
+    wall(from, box, lands) {
+      if (from.x < box.l || from.x > box.r) return null;
+      const thrown = from.vx !== undefined, s = { x: from.x, y: from.y, vx: from.vx || 0, vy: from.vy || 0, t: 0 }, acts = []; let d = Math.sign(s.vx);
+      const hit = { k: 'wall', y: 0 }; if (!thrown) { d = from.x - box.l < box.r - from.x ? -1 : 1; if (Math.min(from.x - box.l, box.r - from.x) > 600) return null; Object.assign(hit, { vx: d * rnd(420, 880), vy: -lift(rnd(50, 190)) }); acts.push({ k: 'coil', T: .2 }); }
+      if (!d) return null; hit.d = d; hit.x = d > 0 ? box.r : box.l; if (!run(s, hit, box) || hit.T > 1.25) return null; const force = Math.abs(s.vx);
+      const cling = { k: 'cling', d, T: rnd(.16, .55), slide: rnd(20, 110) }; if (!run(s, cling, box)) return null;
+      const l = pick(lands), h = rnd(50, 190), a = jump(s, l, h); if (!fine(s, a, h, box, 760) || a.vx * d > -60 || !a.flips) return null;
+      return { acts: [...acts, hit, cling, a], land: l, score: force / 500 + a.T * 1.5 + Math.min(1.5, Math.abs(l.x - s.x) / 250), T: hit.T + cling.T + a.T };
+    },
+    // Skips across the ledges like a flat stone on water.
+    stone(from, box, lands) {
+      const s = { x: from.x, y: from.y, vx: from.vx, vy: from.vy }, one = arrive(s, lands, box); if (!one) return null; const acts = [one.act], d = one.act.d; let at = one.p, far = 0; const n = 1 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) { const l = pick(lands), h = rnd(36, 110) , a = jump(at, l, h); if (a.vx * d < 40 && i < n - 1 || !fine(at, a, h, box) || l === at) return null; a.rev = true; acts.push({ k: 'coil', T: .075, hit: 1.1 }, a); far += Math.abs(l.x - at.x); at = l; }
+      return acts.some(a => a.flips) ? { acts, land: at, score: n + Math.min(2, far / 200), T: 1 + n * .6 } : null;
+    },
+    // Down flat on a ledge and along it, all the way to a stop.
+    skid(from, box, lands) {
+      const s = { x: from.x, y: from.y, vx: from.vx, vy: from.vy }, one = arrive(s, lands.filter(l => l.on), box, .4, 1.7); if (!one) return null; const v = clamp(Math.abs(one.act.vx), 260, 700), d = one.act.d;
+      const l = pick(lands), D = (l.x - one.p.x) * d; if (l.on !== one.p.on || D < 60 || D > v * .75) return null;
+      return { acts: [one.act, { k: 'skid', d, v, T: 2 * D / v, x: l.x, y: l.y }], land: l, score: D / 90, T: one.act.T + 1, end: Math.random() < .7 ? 'wobble' : 'stick' };
+    },
+    // Straight down, hard. Flat, and then very much not flat.
+    slam(from, box, lands) {
+      const s = { x: from.x, y: from.y, vx: from.vx, vy: from.vy }, one = arrive(s, lands, box, .2, 2.2); if (!one) return null;
+      const l = pick(lands), h = rnd(140, 250), a = jump(one.p, l, h); if (!fine(one.p, a, h, box)) return null;
+      return { acts: [one.act, { k: 'coil', T: .2, hit: 2.1 }, a], land: l, score: a.T * 2 + Math.random(), T: one.act.T + a.T, end: a.flips > 1 && Math.random() < .5 ? 'dizzy' : undefined };
+    },
+    // Again! An arm shoots back to where your mouse is and he comes after it.
+    back(from, box, lands) {
+      const near = lands.filter(l => l.mouse); if (!near.length) return null; const l = pick(near), s = { x: from.x, y: from.y, vx: from.vx, vy: from.vy, t: 0 }, out = { k: 'toss', T: rnd(.12, .42) }; if (!run(s, out, box) || Math.hypot(s.x - l.x, s.y - l.y) < 150) return null;
+      const reel = { k: 'reel', x: l.x + rnd(-30, 30), y: l.y - rnd(60, 130) }; if (reel.y < box.t || !run(s, reel, box)) return null;
+      const end = finish(s, [l], box) || (() => { const a = jump(s, l, 40); a.flips ||= 1; return a.T > .3 && Math.abs(a.vx) < 420 ? { act: a, land: l, score: 0 } : null; })(); if (!end) return null;
+      return { acts: [out, reel, end.act], land: l, score: end.score + 1, T: 2 };
+    },
+  });
+  // Where he is a moment after you let go.
+  function after(from, T) { const s = { x: from.x, y: from.y, vx: from.vx, vy: from.vy, t: 0 }, a = { k: 'toss', T }; begin(s, a); while (!tick(s, a)); return s; }
+  // What he makes of a throw goes by the throw. Whatever he did last time is out, and the one before that is unlikely.
+  function answers(v, box, from, past, lately) {
+    const speed = Math.hypot(v.x, v.y), flat = Math.abs(v.x) / (speed || 1), up = -v.y / (speed || 1), side = (v.x > 0 ? box.r - from.x : from.x - box.l) / Math.max(1, Math.abs(v.x));
+    const w = { run: 3 + up * 2 + speed / 600, keep: 4 + (speed < 700 ? 3 : 0), wall: side < .75 && flat > .35 ? 7 : 0, stone: flat > .5 ? 4.5 : 1, skid: flat > .6 && up < .5 ? 6 : 1, slam: up < -.45 ? 11 : 0, back: speed > 600 ? .8 + lately * .4 : 0 };
+    return Object.entries(w).map(([k, n]) => [k, n * (k === past[0] ? 0 : k === past[1] ? .3 : 1)]).filter(q => q[1] > 0).map(([k, n]) => [k, Math.random() ** (1 / n)]).sort((a, b) => b[1] - a[1]).map(q => q[0]);
+  }
   // Tries a lot of ways to do it, a few thousandths of a second at a time, and keeps the best.
   class Plan {
     constructor(kind, from, box, lands) { Object.assign(this, { kind, from, box, lands, n: 0, good: 0, best: null, done: !lands.length }); }
     work(ms = 2.5) {
-      const until = Date.now() + ms, most = this.kind === 'run' ? 6000 : 500;
+      const until = Date.now() + ms, most = this.kind === 'run' ? this.from.vx !== undefined ? 2500 : 6000 : this.from.vx !== undefined ? 1600 : 900;
       while (!this.done && Date.now() < until) { const p = MAKE[this.kind](this.from, this.box, this.lands); if (p) { this.good++; if (!this.best || p.score > this.best.score) this.best = p; } if (++this.n >= most || this.good >= (this.kind === 'run' ? 60 : 26)) this.done = true; }
     }
   }
@@ -236,9 +318,16 @@ const ZonkoTricks = (() => {
   }
 
   // Which picture of the flip. Slow to open, quick while he's a ball, slow to close, done before he's down.
-  function frame(u, flips) {
+  function frame(u, flips, rev) {
+    if (rev) return 47 - frame(u, flips);      // forwards
     const v = clamp((u - .05) / .86, 0, 1), n = flips * 24, i = Math.min(n - 1, Math.floor((v - .1 * Math.sin(TURN * v)) * n));
     return i < 12 ? i : i >= n - 12 ? i - (n - 48) : 12 + (i - 12) % 24;
+  }
+  // Before every flight he looks where he really is. A swing can come out a little different from how it was worked out.
+  function aim(s, a) {
+    const up = s.y - a.y; let vy = a.vy ?? s.vy;
+    if (up > 0 && -vy < lift(up + 12)) vy = -lift(up + 14);
+    const T = airtime(vy, a.y - s.y); if (T > .03) Object.assign(a, { vy, T, vx: (a.x - s.x) / T });
   }
   // Doing it. Same shape as Haul and Swing in roam.js, so whatever moves him needs to know nothing about tricks.
   class Stunt {
@@ -248,46 +337,256 @@ const ZonkoTricks = (() => {
     let_go() { for (const a of this.arms) a.home = true; }
     throw(arms, c, x, y, T) { const a = arms.tug(c, x, y, T); this.arms.push(a); return a; }
     enter(arms, c) {                         // what his arms do at the start of each part
-      const a = this.acts[this.i], next = this.acts[this.i + 1]; if (!a) return; begin(this.s, a);
+      const a = this.acts[this.i], next = this.acts[this.i + 1]; if (!a) return; if (a.k === 'fly') aim(this.s, a); begin(this.s, a);
       if (a.k === 'coil' && next?.k === 'rope') this.throw(arms, c, next.x, next.y, .19);
       if (a.k === 'glide') { this.throw(arms, c, a.x, a.y, Math.min(.17, a.T * .7)); if (a.vy) arms.spill(c, 0, 0, 2); }
       if (a.sling) for (const k of [-1, 1]) this.throw(arms, c, c.x + k * 62, c.y - 46, .16);
-      if (a.k === 'fly') { this.let_go(); if (this.i > 1 || a.flips) arms.spill(c, a.vx * .35, a.vy * .3, a.flips ? 3 : 1); }
+      if (a.k === 'cling') { for (const k of [-1, 1]) this.throw(arms, c, c.x + a.d * 13, c.y + k * 13, .05); arms.spill(c, -a.d * 60, 0, 4); }
+      if (a.k === 'reel') this.throw(arms, c, a.x, a.y - 34, .14);
+      if (a.hit > 1.5) arms.spill(c, 0, -120, 7); else if (a.hit) arms.spill(c, 0, -60, 2);
+      if (a.k === 'fly') { this.let_go(); if (a.flips) arms.spill(c, a.vx * .35, a.vy * .3, a.flips ? 3 : 1); }
       this.from = this.lean;
     }
     step(dt, c, arms) {
-      if (!this.s) { this.s = { x: c.x, y: c.y, vx: 0, vy: 0, t: 0 }; this.lean = 0; this.enter(arms, c); }
+      if (!this.s) { this.s = { x: c.x, y: c.y, vx: this.v?.x || 0, vy: this.v?.y || 0, t: 0 }; this.lean = this.lean0; this.enter(arms, c); }
       const s = this.s; this.over = Math.min(.05, this.over + dt);
       while (this.over >= H && !this.done) {
         this.over -= H; const a = this.acts[this.i];
         if (!tick(s, a)) continue;
         if (a.k === 'rope') { this.arms.at(-1).home = true; this.lean = -(a.wind || a.loop ? s.th - Math.sign(s.th) * TURN : s.th) * 57.3; }
+        if (a.k === 'fly' && Math.hypot(s.x - a.x, s.y - a.y) > 14) { this.lost = true; break; }       // missed it. He falls from here
         if (a.k === 'fly') { s.x = a.x; s.y = a.y; this.hitAt = s.vy; s.vx = s.vy = 0; }
-        if (++this.i >= this.acts.length) { this.done = true; this.let_go(); } else this.enter(arms, { x: s.x, y: s.y });
+        if (a.k === 'skid') { s.x = a.x; s.y = a.y; this.hitAt = 90; s.vx = 0; }
+        if (a.k === 'reel') this.lean = clamp(s.vx * .03, -30, 30);
+        if (++this.i >= this.acts.length) { if (!this.land) { this.lost = true; this.i--; break; } this.done = true; this.let_go(); } else this.enter(arms, { x: s.x, y: s.y });
       }
       const a = this.acts[this.i] || this.acts.at(-1), u = clamp(s.t / a.T, 0, 1), side = s.vx < -30 ? 'airl' : s.vx > 30 ? 'airr' : this.side || 'air'; this.side = side; this.pose = null; let face = side;
       if (a.k === 'coil') {                  // gathers himself
         this.tense = a.sling ? -1.5 * smooth(u * 1.5) + (u > .6 ? Math.sin(s.t * 95) * .16 : 0) : a.hit ? -a.hit * Math.sin(Math.PI * Math.min(1, u + .25)) : -1.25 * Math.sin(Math.PI * Math.min(1, .1 + u * .8));
         face = a.sling && u > .3 ? 'whee' : null; this.lean *= .8; for (const m of this.arms) if (!m.home) m.taut = a.sling ? smooth(u * 1.6) : u;
       } else this.tense = 0;
-      if (a.k === 'rope') { this.arms.at(-1).taut = 1; this.lean = -s.th * 57.3; if (a.loop && Math.abs(s.th) > 1.2) face = 'whee'; }
+      if (a.k === 'cling') { this.tense = -1.7 * Math.min(1, .3 + u * 3) * (u > .75 ? 1.15 : 1); this.lean = 0; face = 'air'; for (const m of this.arms) if (!m.home) { m.gy = s.y + (m === this.arms.at(-1) ? 13 : -13); m.taut = 1; } }
+      if (a.k === 'skid') { this.lean = -a.d * 20 * Math.sin(Math.PI * Math.min(1, .25 + u * .75)); this.tense = -.8 * (1 - u); face = 'air'; if ((this.dust = (this.dust || 0) + dt) > .06 && u < .7) { this.dust = 0; arms.spill({ x: c.x, y: c.y + 9 }, a.d * a.v * .3, -30, 1); } }
+      if (a.k === 'toss' || a.k === 'wall') { this.lean = this.lean * .93 + clamp(s.vx * .02, -18, 18) * .07; face = Math.abs(s.vx) > 700 ? 'air' : side; }
+      if (a.k === 'reel') { this.arms.at(-1).taut = u > .1 ? 1 : 0; this.lean = this.from * (1 - smooth(u * 2)) + clamp(s.vx * .025, -26, 26) * smooth(u * 2); face = 'whee'; }
+      if (a.k === 'rope') { this.arms.at(-1).taut = 1; this.lean = -s.th * 57.3; if (a.loop && Math.abs(s.th) > 1.2 || a.keep && s.turned > 0) face = 'whee'; }
       if (a.k === 'glide') { const to = Math.atan2(s.x - a.x, s.y - a.y); this.lean = this.from + (-to * 57.3 - this.from) * smooth(u); }
-      if (a.k === 'fly') { this.lean = this.from * (1 - smooth(u * 1.15)); if (a.flips && u > .05 && u < .91 && !this.done) this.pose = { name: a.d < 0 ? 'flipl' : 'flipr', frame: frame(u, a.flips) }; }
-      const still = a.k === 'coil' || this.done, v = Math.hypot(s.vx, s.vy) || 1;
+      if (a.k === 'fly') { this.lean = this.from * (1 - smooth(u * 1.15)); if (a.flips && u > .05 && u < .91 && !this.done) this.pose = { name: a.d < 0 ? 'flipl' : 'flipr', frame: frame(u, a.flips, a.rev) }; }
+      if (a.k === 'cling' && !this.done) return { x: s.x, y: s.y, dx: 1, dy: 0, vx: 0, vy: 0, lean: 0, face };
+      const still = a.k === 'coil' || a.k === 'skid' || this.done, v = Math.hypot(s.vx, s.vy) || 1;
       return { x: s.x, y: s.y, dx: still ? 0 : s.vx / v, dy: still ? 1 : s.vy / v, vx: still ? 0 : s.vx, vy: still ? 0 : s.vy, lean: this.lean, face, ball: !!this.pose };
     }
   }
-  return { Plan, Stunt, vault, frame, turns };
+  return { Plan, Stunt, vault, frame, turns, answers, after };
 })();
+// ---- goo ----
+// The goo the Chrome Zonko is made of, for a place that only has flat boxes. His outline is worked out as a smooth shape, and every
+// box that lies on the edge of it is let through by as much as the shape covers it. That's what makes a curve look like one.
+// Everything is in dots.
+const INK = '#07090d'
+const EDGE = ['', 'rgba(7,9,13,.2)', 'rgba(7,9,13,.4)', 'rgba(7,9,13,.6)', 'rgba(7,9,13,.8)']
+const THIN = ['', 'rgba(7,9,13,.33)', 'rgba(7,9,13,.67)']
+const SHEEN = ['', '#0f151b', '#1a262f', '#2b3f4b', '#4d6673', '#9ab0bb']      // light along the top, faint to bright
+const COOL = '#2b5f6e', WARM = '#41377a', FOOT = '#1a1a2b'                                      // a breath of teal on his left, of violet on his right
+const melt = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25 }
+
+// How far a point is from the edge of him: below zero is inside. body: x y r. drops: x y r, l half the extra length, w and bend for the
+// strand that ties it to the body. box: x y from its middle, w h r.
+function gooShape({ body, drops, box, wob = 0, time = 0 }) {
+  const list = drops.map((d) => ({ ...d, ex: d.x - body.x, ey: d.y - body.y })).map((d) => ({ ...d, ll: d.ex * d.ex + d.ey * d.ey + .01, len: Math.hypot(d.ex, d.ey) || 1 }))
+  return (x, y) => {
+    let d = body.r > .2 ? Math.hypot(x - body.x, y - body.y) - body.r : 1e3
+    for (const q of list) {
+      if (q.r > .2) { let v = x - q.x; v -= clamp(v, -(q.l || 0), q.l || 0); d = melt(d, Math.hypot(v, y - q.y) - q.r, 9) }
+      if (q.w > .05) {
+        const vx = x - body.x, vy = y - body.y, h = clamp((vx * q.ex + vy * q.ey) / q.ll, 0, 1), b = (q.bend || 0) * Math.sin(h * 3.1416), c = Math.abs(h * 2 - 1)
+        d = melt(d, Math.hypot(vx + q.ey / q.len * b - q.ex * h, vy - q.ex / q.len * b - q.ey * h) - q.w * (1 + 1.6 * c ** 4), 5)
+      }
+    }
+    if (box) {
+      const vx = x - box.x, vy = y - box.y, r = Math.min(box.r, box.w / 2, box.h / 2), ux = Math.abs(vx) - box.w / 2 + r, uy = Math.abs(vy) - box.h / 2 + r
+      let b = Math.hypot(Math.max(ux, 0), Math.max(uy, 0)) + Math.min(Math.max(ux, uy), 0) - r
+      if (wob) b += wob * Math.sin(vx * .045 + time * 17) * Math.cos(vy * .05 - time * 13)
+      d = melt(d, b, 14)
+    }
+    return d
+  }
+}
+
+// The shape in boxes: [x, y, w, h, colour]. Dots of one colour beside each other are one box, and so are rows that are the same.
+function gooBoxes(goo, high, most = 660, step = 1) {
+  const f = gooShape(goo), { body, drops, box } = goo, out = []
+  const all = [[body.x, body.y, body.r, 0], ...drops.map((d) => [d.x, d.y, Math.max(d.r, 0), d.l || 0]), ...(box ? [[box.x, box.y, box.h / 2, box.w / 2]] : [])].filter((a) => a[2] > .2)
+  if (!all.length) return out
+  const bend = Math.max(0, ...drops.map((d) => (d.w ? Math.abs(d.bend || 0) : 0))), pad = 5 + bend + (goo.wob || 0)
+  const l = Math.floor(Math.min(...all.map(([x, , r, w]) => x - r - w)) - pad), r = Math.ceil(Math.max(...all.map(([x, , r, w]) => x + r + w)) + pad)
+  const t = Math.max(0, Math.floor(Math.min(...all.map(([, y, r]) => y - r)) - pad)), b = Math.min(Math.ceil(high), Math.ceil(Math.max(...all.map(([, y, r]) => y + r)) + pad))
+  const tone = (x, y, d) => {
+    const arm = !box && Math.hypot(x - body.x, y - body.y) > body.r + 3       // plain: they're too thin for more
+    if (d > -.5) return (arm ? THIN[Math.round((.5 - d) * 3)] : EDGE[Math.round((.5 - d) * 5)]) ?? INK
+    if (d < -5.5 || arm) return INK
+    const gx = f(x + .6, y) - f(x - .6, y), gy = f(x, y + .6) - f(x, y - .6), g = Math.hypot(gx, gy) || 1, up = -gy / g, side = gx / g, deep = -d
+    // A thin light just inside the top edge, brightest where he bulges, and nothing much anywhere else.
+    if (up > .25) return SHEEN[Math.round(clamp((1 - Math.abs(deep - 1.7) / 1.9) * (up * 3.1 + (Math.abs(side) > .06 ? .8 : 0)), 0, 5))] || INK
+    return deep < 1.7 ? (Math.abs(side) > .62 ? (side < 0 ? COOL : WARM) : FOOT) : INK
+  }
+  // Something solid underneath, or a screen that isn't at 100% shows a line where two boxes meet.
+  const under = (x, y, w, h) => { if (w > 1 && h > 1 && y < b) out.push([Math.round(x - w / 2), Math.round(y - h / 2), Math.round(w), Math.min(Math.round(h), b - Math.round(y - h / 2)), INK]) }
+  for (const [x, y, q, w] of all.map(([x, y, q, w], i) => [x, y, q, box && i === all.length - 1 ? Math.max(0, w - q) : w])) for (const u of [.92, .6, .3]) under(x, y, 2 * (w + u * q) - 3, 2 * Math.sqrt(1 - u * u) * q - 3)
+  // Where nothing bulges, the goo along a line is the same all the way: one look is enough.
+  const busy = box && !goo.wob ? [[body.x, body.r], ...drops.map((d) => [d.x, d.r + (d.l || 0)]), [box.x - box.w / 2, box.r], [box.x + box.w / 2, box.r]].map(([x, q]) => [x - q - 18, x + q + 18]) : null
+  const tied = drops.some((d) => d.w), calm = (x) => { if (!busy || tied || x < box.x - box.w / 2 || x > box.x + box.w / 2) return 0; let to = r; for (const [a, z] of busy) { if (x >= a && x <= z) return 0; if (a > x) to = Math.min(to, a) } return Math.floor(to - x) }
+  let open = new Map()
+  for (let y = t; y < b; y += step) {
+    const row = new Map(); let from = l, was = ''
+    const put = (x, c) => { if (c !== was) { if (was) row.set(`${from},${x},${was}`, [from, x, was]); from = x; was = c } }
+    for (let x = l; x < r;) {
+      const d = f(x + .5, y + step / 2)
+      if (d >= .5) { put(x, ''); x += Math.max(1, Math.floor((d - .5) * .7)); continue }
+      if (d < -5.5) { put(x, INK); x += Math.max(1, Math.floor((-d - 5.5) * .7)); continue }
+      put(x, tone(x + .5, y + step / 2, d)); x += Math.max(1, calm(x))
+    }
+    put(r, '')
+    const next = new Map()
+    for (const [key, [a, z, c]] of row) { const o = open.get(key); if (o) { o[3] += step; next.set(key, o); open.delete(key) } else { const o = [a, y, z - a, step, c]; out.push(o); next.set(key, o) } }
+    open = next
+  }
+  return out.length > most && step < 5 ? gooBoxes(goo, high, most, step + 1) : out
+}
+
+// His eyes, smooth in the same way. lid: 0 open to 1 shut. glad: two little arches.
+function gooEyes(x, y, lid, glad, colour = [246, 251, 255], size = 1) {
+  const out = [], ink = [7, 9, 13], shade = Array.from({ length: 6 }, (_, k) => `rgb(${colour.map((c, i) => Math.round(ink[i] + (c - ink[i]) * k / 5)).join(',')})`)
+  const hw = 3.5 * size, hh = 4.8 * size
+  for (const side of [-1, 1]) {
+    const cx = x + side * 5 * size, l = clamp(lid - (side > 0 ? .06 : 0), 0, .9), top = y - hh + l * 2 * hh, low = y + hh
+    if (!glad && low - top > 5) out.push([Math.round(cx - hw + 1.6), Math.round(top + 2), Math.round(2 * hw - 3.2), Math.round(low - top - 4), shade[5]])
+    for (let j = Math.floor(y - hh) - 1; j <= Math.ceil(low); j++) {
+      let from = 0, was = 0
+      for (let i = Math.floor(cx - hw) - 1; i <= Math.ceil(cx + hw) + 1; i++) {
+        const px = i + .5, py = j + .5
+        let d
+        if (glad) d = py > y + 1.6 * size ? 9 : Math.abs(Math.hypot(px - cx, py - y - 1.4 * size) - 3.1 * size) - 1.05 * size
+        else { const my = (top + low) / 2, h = (low - top) / 2, r = Math.min(hw, h), ux = Math.abs(px - cx) - hw + r, uy = Math.abs(py - my) - h + r; d = Math.hypot(Math.max(ux, 0), Math.max(uy, 0)) + Math.min(Math.max(ux, uy), 0) - r }
+        const k = Math.round(clamp(.5 - d, 0, 1) * 5)
+        if (k !== was) { if (was) out.push([from, j, i - from, 1, shade[was]]); from = i; was = k }
+      }
+    }
+  }
+  return out
+}
+
+// A box as the app takes it. Rows are 16 dots, so it takes three decimals for two boxes to meet.
+const fine = (v) => Math.round(v * 1e3) / 1e3
+const gooPut = (Box) => ([x, y, w, h, colour]) => Box({ position: 'absolute', left: fine(x * DOT), top: fine(y * ROW), width: fine(w * DOT), height: fine(h * ROW), backgroundColor: colour })
+
+// A number on a spring
+const spring = (v, k, z) => ({ v, to: v, s: 0, step(dt) { for (let n = 0; n < 4; n++) { this.s += ((this.to - this.v) * k - this.s * z) * dt / 4; this.v += this.s * dt / 4 } } })
+const smooth = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k) }, part = (t, a, b) => clamp((t - a) / (b - a), 0, 1), blend = (a, b, k) => a + (b - a) * k
+const HIGH = 26                      // how high the goo in a line is
+
+// Going into the line of a command, the way he goes into a chat in Chrome. He winds up, throws two arms at it and leaps. The line
+// turns into him: same place, same words, his eyes at the end. When it's done he swells up and bursts out.
+class Dive {
+  // row: l r y. from: his middle.
+  constructor(row, from, high) {
+    Object.assign(this, { row, from: { ...from, r: 14 }, high, phase: 'pour', t: 0, time: 0, hit: false, glad: false, blink: 1.3, look: 1, scan: null, room: 46 })
+    this.front = spring(row.r - HIGH / 2, 210, 23); this.swell = spring(0, 260, 11); this.lid = spring(.3, 420, 32)
+    this.ex = spring(from.x, 330, 27); this.ey = spring(from.y - 2, 330, 27); this.gx = spring(0, 260, 26); this.gy = spring(0, 260, 26)
+    this.goo = { body: { ...this.from }, drops: [], box: null, wob: 0, time: 0 }
+  }
+  get over() { return !this.phase }
+  get leaving() { return this.phase === 'out' }
+  // He can only turn round once he's landed.
+  leave(to) { if (this.phase === 'in' || (this.phase === 'pour' && this.t > .98)) { this.phase = 'out'; this.t = 0; this.glad = false; this.scan = null; this.from = { ...to, r: 14 } } }
+  please() { if (this.phase === 'in' && !this.glad) { this.glad = true; this.scan = null; this.t = 0; this.swell.s = 7 } }
+  // The line grew or shrank: his eyes stay at the end of it.
+  reach(r) { const d = r - this.row.r; this.row.r = r; if (this.hit && !this.leaving) this.ex.v += d }
+  // Another command came right behind it: he reads on.
+  again() { if (this.phase === 'in' && this.glad) { this.glad = false; this.t = 0; this.swell.s = 5 } }
+  shift(d) { this.row.y += d; this.ey.v += d; this.ey.to += d; if (this.phase === 'pour') this.from.y += this.hit ? d : 0 }
+  // Never more than a hand's width at a time, however seldom the app draws him.
+  step(dt) {
+    const { x, y } = this.goo.body
+    for (let left = dt; left > .0005 && this.phase; left -= .01) { this.tick(Math.min(left, .01)); if (Math.hypot(this.goo.body.x - x, this.goo.body.y - y) > 28) break }
+  }
+  tick(dt) {
+    const b = this.row, f = this.from, h = HIGH, cy = b.y, cx = b.r - h / 2, far = Math.hypot(cx - f.x, cy - f.y) || 1, nx = (cx - f.x) / far, ny = (cy - f.y) / far
+    // A long way takes a little longer.
+    const slow = clamp(far / 420, 1, 2.2), flying = this.phase === 'pour' ? this.t > .4 && this.t < .72 : this.phase === 'out' && this.t > .36 && this.t < .74
+    this.t += dt / (flying ? slow : 1); this.time += dt; this.swell.step(dt)
+    const t = this.t, arc = Math.min(58, 14 + far * .17), drops = [], head = h * .56, rest = { x: b.r - 23, y: cy }, near = Math.min(1, 95 / far)
+    let body, box = null, ride = false, wob = 0
+    if (this.phase === 'pour') {
+      const back = Math.sin(part(t, .02, .5) * Math.PI) ** 1.5 * 24, k = part(t, .4, .72) ** 1.9, land = part(t, .7, .86), up = Math.sin(k * Math.PI) * arc
+      body = { x: blend(f.x, cx, k) - nx * back * (1 - k), y: blend(f.y, cy, k) - ny * back * (1 - k) - up + back * .25, r: blend(f.r * (1 + .22 * Math.sin(part(t, .06, .72) * Math.PI)), head, land) }
+      if (!this.hit) for (const [i, from, to] of [[0, .16, .32], [1, .24, .4]]) {
+        const reach = 1 - (1 - part(t, from, to)) ** 3; if (!reach) continue
+        // Two arms ahead of him, as long as they can be and still look like arms.
+        const ax = blend(f.x, i ? cx - 40 : cx, near + (1 - near) * k), ay = blend(f.y, cy, near + (1 - near) * k)
+        drops.push({ x: blend(f.x, ax, reach), y: blend(f.y, ay, reach) - Math.sin(reach * Math.PI) * 16 * (i ? 1 : -1), r: blend(3, 5.5, reach), l: 0, w: blend(1.9, 3.2, k), bend: (i ? -1 : 1) * 12 * (1 - reach) + (i ? -7 : 7) * (1 - k) * reach })
+      }
+      // The last of him trails behind.
+      if (k > .02 && !this.hit) { const lag = Math.max(part(t, .4, .72) ** 3.1, k - 65 / far); drops.push({ x: blend(f.x, cx, lag), y: blend(f.y, cy, lag) - Math.sin(lag * Math.PI) * arc, r: f.r * .5 * (1 - k * .5), l: 0, w: 2.6, bend: 0 }) }
+      if (k >= 1 && !this.hit) { this.hit = true; this.ex.v = rest.x; this.ey.v = rest.y; this.swell.s = 13; this.front.v = b.r - h; this.front.s = -900 }
+      if (this.hit) {
+        this.front.to = b.l; this.front.step(dt); box = this.pool(h * (1 + this.swell.v * .5), this.front.v)
+        this.splash(drops, t - .72, b.r - 20, cy); body = { x: rest.x, y: rest.y, r: head * (1 + this.swell.v * .35) }
+        wob = Math.min(2, Math.abs(this.front.s) * .0016)
+      }
+      ride = !this.hit; this.lid.to = t < .4 ? .42 : t < .74 ? 0 : t < .9 ? .9 : .2
+      if (t > 1.25 && Math.abs(this.front.v - b.l) < .8) { this.phase = 'in'; this.t = 0 }
+    } else if (this.phase === 'in') {
+      this.front.v = this.front.to = b.l; box = this.pool(h * (1 + this.swell.v * .4), b.l); body = { x: rest.x, y: rest.y, r: head * .9 }
+      this.live(dt)
+      // Reading, a lump of him travels along under the words.
+      if (!this.glad) { const n = (t % 1.25) / 1.25; this.scan = { x: blend(b.l + 16, b.r - 48, smooth(n)), r: h * .46 + 4.5 * Math.sin(n * Math.PI) }; drops.push({ ...this.scan, y: cy, l: 7, w: 0 }) }
+    } else {
+      const full = smooth(part(t, 0, .3)), fly = part(t, .36, .74), k = 1 - (1 - fly) ** 2.1, gone = part(t, .44, .6), shake = Math.sin(t * 70) * 1.2 * part(t, .1, .34) * (1 - part(t, .34, .38)), big = blend(head, f.r * 1.4, full)
+      this.front.v = blend(b.l, b.r - h * 1.1, full)
+      if (gone < .9) box = this.pool(h * (1 - gone * .85), blend(this.front.v, b.r - 5, gone))
+      const past = Math.sin(part(t, .66, 1) * Math.PI) * 6 * (1 - part(t, .66, 1))
+      body = { x: blend(rest.x + shake, f.x, k) - nx * past, y: blend(rest.y, f.y, k) - Math.sin(k * Math.PI) * arc - ny * past, r: blend(big, f.r, part(t, .4, .74)) }
+      // The strand lets go of the line and springs back.
+      const snap = Math.max(part(t, .56, .74) ** 2, fly && 1 - 75 / Math.max(75, Math.hypot(body.x - rest.x, body.y - rest.y)))
+      if (t > .36 && snap < 1) drops.push({ x: blend(b.r - h * .5, body.x, snap), y: blend(cy, body.y, snap), r: blend(6, 2.5, snap), l: 0, w: blend(4.5, 1.6, k), bend: Math.sin(t * 34) * 5 * snap })
+      this.splash(drops, t - .36, b.r - 20, cy); ride = true; wob = 1.2 * Math.sin(part(t, 0, .44) * Math.PI)
+      this.lid.to = t < .34 ? .72 : t < .7 ? 0 : .3; this.gx.to = -nx * 1.8; this.gy.to = -ny * 1.2
+      if (t > 1.02) this.phase = ''
+    }
+    const tx = ride ? body.x : rest.x, ty = ride ? body.y - 2 : rest.y - .5
+    if (ride) { const k = Math.min(1, dt * 60); this.ex.v += (tx - this.ex.v) * k; this.ey.v += (ty - this.ey.v) * k; this.ex.s = this.ey.s = 0 } else { this.ex.to = tx; this.ey.to = ty; this.ex.step(dt); this.ey.step(dt) }
+    this.gx.step(dt); this.gy.step(dt); this.lid.step(dt)
+    this.goo = { body, drops, box, wob, time: this.time }
+  }
+  // Three bits of goo thrown up where he goes in or comes out.
+  splash(drops, t, x, y) {
+    if (t <= 0 || t > .55) return
+    for (const [vx, vy, r] of [[-150, -1, 4.2], [-55, -.72, 3.2], [70, -.9, 3.6]]) { const v = vy * Math.sqrt(2 * 1500 * Math.max(8, this.room)), py = y + v * t + 750 * t * t; if (py < y + 6) drops.push({ x: x + vx * t, y: py, r: r * (1 - part(t, .34, .55)) + .1, l: 0, w: 0 }) }
+  }
+  pool(high, left) {
+    const { l, r, y } = this.row, w = Math.max(4, r - left), full = part(w, (r - l) * .75, r - l)
+    return { x: r - w / 2, y, w, h: high, r: blend(high / 2, 9, smooth(full)) }
+  }
+  live(dt) {
+    const t = this.t
+    this.look -= dt; this.blink -= dt
+    if (this.glad) { this.gx.to = 0; this.gy.to = -Math.max(0, Math.sin(t * 5)) * 1.6 } else { this.gx.to = -4.5 + 6 * smooth((t % 1.25) / 1.25); this.gy.to = .6 }
+    if (this.blink < 0) this.blink = 1.6 + Math.random() * 2.4
+    this.lid.to = this.blink < .09 ? .9 : .12
+  }
+  // Where the words may show, from the left: only where the goo has got to.
+  get shown() { const { box } = this.goo; return box && box.h > HIGH * .8 ? box.x - box.w / 2 + 4 : Infinity }
+}
 // Zonko loose in the chat. The desktop app lets a mod float plain boxes over the conversation and says where the text is,
 // so he's painted from small boxes, stops only where nothing is written, and passes behind the words on his way.
-const DOT = 1 / 7.2                  // one of his dots, in columns
-const TALL = 2.5                     // how much taller than wide a character cell is
+const DOT = 1 / 7                    // one of his dots, in columns: a cell in the app is 7 by 16
+const TALL = 16 / 7                  // how much taller than wide a character cell is
 const ROW = DOT / TALL               // the same dot, in rows
 const MID = { x: 23.6, y: 34 }, HALF = 17   // the middle of his body in a picture, and from there to his feet
-const GOO = '#2b313b', RIM = '#54889d'                // his arms: a little lighter than the darkest theme, or only their edge would show
-const near = (v) => Math.round(v * 1000) / 1000      // the app takes at most 100,000 characters a drawing, so no long tails
+const near = (v) => Math.round(v * 100) / 100      // the app takes at most 100,000 characters a drawing, so no long tails
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), any = (list) => list[Math.floor(Math.random() * list.length)], between = (a, b) => a + Math.random() * (b - a)
+
 
 // ---- pictures ----
 const number = (code) => code - FIRST - (code > 92)
@@ -309,6 +608,10 @@ function pictures(name) {
 }
 const pictureAt = (name, frame) => { const { at } = MOVES[name]; let i = at.length - 1; while (i && at[i] > frame) i--; return i }
 
+// On the move he's painted in fewer colours, each one going to its nearest neighbour that keeps his edge and his shine.
+const PLAIN = COLOURS.map((_, i) => ({ 2: 1, 3: 4, 7: 5, 6: 8, 13: 10, 14: 12, 19: 16, 21: 22, 20: 18 })[i] ?? i)
+const plainly = (dots) => dots.map((c) => PLAIN[c])
+
 // Turned pictures need more room around them.
 const BIG = 76, OFF = { x: BIG / 2 - MID.x, y: BIG / 2 - MID.y }
 function turned(dots, degrees, flip) {
@@ -322,49 +625,145 @@ function turned(dots, degrees, flip) {
   }
   return out
 }
-// The fewest boxes that make a picture: his outline in one dark colour first, then everything that isn't that colour on top.
+// Few boxes that make a picture. His whole outline goes down first in his commonest colour, then the other colours on top, commonest first.
+// A box may run under what's painted after it, which saves most of the small ones.
+// The same black as the goo, with only a breath of colour in the light on him. His orange stays.
+COLOURS.forEach((c, i) => {
+  if (!c || /^#f[07]/.test(c)) return
+  const rgb = [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)), grey = (rgb[0] * 3 + rgb[1] * 6 + rgb[2]) / 10, deep = Math.min(1, .3 + (grey / 235) ** 1.1)
+  COLOURS[i] = `#${rgb.map((v) => Math.round((grey + (v - grey) * .55) * deep).toString(16).padStart(2, '0')).join('')}`
+})
+// Where his outline steps, a half see-through dot goes in the corner. That's what takes the stairs out of it.
+const HALF_SEEN = COLOURS.length
+for (const c of COLOURS.slice()) COLOURS.push(c && `rgba(${[1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)).join(',')},.5)`)
 function boxes(dots, w, h) {
-  const out = [], open = new Map()
+  const out = [], soft = [], open = new Map(), many = new Uint32Array(COLOURS.length)
+  for (const c of dots) many[c]++
+  many[0] = 0
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const at = y * w + x; if (dots[at]) continue
+    const side = dots[at - 1] || dots[at + 1], over = dots[at - w] || dots[at + w]
+    if (side && over) soft.push([x, y, 1, 1, HALF_SEEN + Math.min(side, over)])
+  }
+  const order = [...many.keys()].filter((c) => many[c]).sort((a, b) => many[b] - many[a]), rank = new Uint8Array(COLOURS.length)
+  order.forEach((c, i) => { rank[c] = i + 1 })
   for (let y = 0; y <= h; y++) {
     const spans = new Map()
-    if (y < h) for (let x = 0; x < w; x++) if (dots[y * w + x]) { const from = x; while (x < w && dots[y * w + x]) x++; spans.set(`${from},${x}`, [from, x]) }
-    for (const [key, top] of open) if (!spans.has(key)) { const [a, b] = key.split(',').map(Number); out.push([a, top, b - a, y - top, 1]); open.delete(key) }
+    if (y < h) for (let x = 0; x < w; x++) if (dots[y * w + x]) { const from = x; while (x < w && dots[y * w + x]) x++; spans.set(from * 256 + x, 1) }
+    for (const [key, top] of open) if (!spans.has(key)) { out.push([key >> 8, top, (key & 255) - (key >> 8), y - top, order[0]]); open.delete(key) }
     for (const key of spans.keys()) if (!open.has(key)) open.set(key, y)
   }
-  const done = new Uint8Array(w * h)
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const c = dots[y * w + x]
-    if (c < 2 || done[y * w + x]) continue
-    let r = x + 1, b = y + 1
-    while (r < w && dots[y * w + r] === c && !done[y * w + r]) r++
-    down: for (; b < h; b++) for (let i = x; i < r; i++) if (dots[b * w + i] !== c || done[b * w + i]) break down
-    for (let j = y; j < b; j++) done.fill(1, j * w + x, j * w + r)
-    out.push([x, y, r - x, b - y, c])
+  const over = dots.map((c) => rank[c]), done = new Uint8Array(w * h)
+  const where = order.map(() => [])
+  over.forEach((k, at) => { if (k > 1) where[k - 1].push(at) })
+  for (let k = 2; k <= order.length; k++) for (const at of where[k - 1]) {
+    if (done[at]) continue
+    const x = at % w, y = (at - x) / w
+    let r = x, end = x + 1, best = null
+    // The widest box, or a narrower and taller one: whichever covers more of what's left.
+    for (; r < w && over[y * w + r] >= k; r++) if (over[y * w + r] === k && !done[y * w + r]) end = r + 1
+    for (let right = end, go = 0; right > x && go < 3; right = x + ((right - x) >> 1), go++) {
+      let left = 0, count = 0, low = y + 1
+      down: for (let b = y; b < h; b++) {
+        for (let i = b * w + x, to = b * w + right; i < to; i++) { if (over[i] < k) break down; if (over[i] === k && !done[i]) count++ }
+        if (count > left) { left = count; low = b + 1 } else if (b - low > 6) break
+      }
+      if (!best || left > best.left) best = { left, right, low }
+    }
+    for (let b = y; b < best.low; b++) for (let i = x; i < best.right; i++) if (over[b * w + i] === k) done[b * w + i] = 1
+    out.push([x, y, best.right - x, best.low - y, order[k - 1]])
   }
-  return out
+  return [...soft, ...out]
 }
 
 const LOOKS = ['left', 'right', 'mull', 'right', 'left', 'mull', 'stretch'], ODD = ['melt', 'gum', 'puddle'], CALM = ['left', 'right', 'mull']
+const UNDER = 42                     // this far below the edge of the message box he's out of sight
+const SLOW = ['breathe', 'doze', 'sleep', 'peek', 'melt', 'gum', 'puddle']       // little changes in these, so fewer looks do
 const SLEEPY = 8 * 60, SHOW_OFF = 6 * 60     // seconds of quiet
+
+const ending = (p) => { const spin = p.acts.at(-1).flips || 0, x = Math.random(); return spin > 2 || (spin > 1 && x < .2) ? 'dizzy' : x < .55 ? 'stick' : x < .8 ? 'wobble' : 'splat' }
 
 class Zonko {
   constructor(surface) {
-    Object.assign(this, { surface, arms: new ZonkoArms.Arms(), clip: 'breathe', flip: false, t: 0, queue: [], solid: [], quiet: 0, next: between(6, 12), lean: 0, tense: 0, heard: null, looks: 0, flees: [], cache: new Map(), covered: 0, edge: 0, sway: 0, working: false, roam: true })
+    Object.assign(this, { surface, arms: new ZonkoArms.Arms(), clip: 'breathe', flip: false, t: 0, queue: [], solid: [], quiet: 0, next: between(6, 12), lean: 0, tense: 0, heard: null, looks: 0, flees: [], cache: new Map(), covered: 0, edge: 0, top: 0, been: [0, 0, 0, 0], past: [], tossed: [], throws: [], sway: 0, slide: 0, away: false, working: false, roam: true })
   }
   // ---- the page ----
   measure() {
     const s = this.surface
     const w = s.columns / DOT, h = s.rows / ROW, first = !this.w && w
     const solid = s.beneath.map((b) => ({ l: b.x / DOT, t: b.y / ROW, r: (b.x + b.columns) / DOT, b: (b.y + b.rows) / ROW, words: b.kind === 'conversation' }))
-    const moved = !first && this.w && (w !== this.w || h !== this.h)
+    // Where the app would cut him off at the top, he doesn't go.
+    this.top = Math.max(0, ...solid.filter((b) => !b.words && b.t < 2 && b.r - b.l > w * .8 && b.b < h * .8).map((b) => b.b))
+    // All of this hangs from the message box, so in a taller window everything is further down here and looks the same to the person.
+    const taller = first ? 0 : h - this.h
     this.w = w; this.h = h; this.solid = solid
-    if (first) { this.spot = this.home(); this.x = this.spot.x; this.y = this.spot.y }
-    else if (moved && this.spot?.floor) { this.spot = this.home(this.x); if (this.still) { this.x = this.spot.x; this.y = this.spot.y } }
-    else if (this.spot?.on && this.still) this.ride()
+    if (first && this.hidden) { this.away = true; return }
+    if (first) return this.enter(this.at)
+    if (this.away) return
+    if (taller) { this.move(taller); this.spot.y += taller; this.plan = this.reply = null }
+    // The line can scroll, and he goes with it at once.
+    if (this.inside) { const l = this.line(); if (l) this.inside.shift(l.y - this.inside.row.y); return }
+    if (this.held) return
+    if (this.spot.on && !this.reply) this.ride()
+    else if (this.spot.floor && this.still && !(this.spot.behind ? this.x > 18 && this.x < w - 18 : this.free(this.x, this.y))) this.lost = true
+  }
+  // He never just appears. He was here a moment ago, or he climbs up from behind the message box.
+  enter(at) {
+    if (this.leaving) { this.leaving = false; this.go.let_go(); return this.travel(this.home(this.x)) }       // called back before he was down
+    this.inside = this.job = null; this.away = false; this.slide = 0; this.fall = this.held = this.plan = this.reply = null; this.arms.tugs = []
+    const home = this.home(), near = at && this.spots().map((p) => ({ p, d: Math.hypot(p.x - at.x, p.y - this.h + at.up) })).sort((a, b) => a.d - b.d)[0]
+    if (near) { this.x = at.x; this.y = this.h - at.up; this.spot = near.p; if (near.d < 3) { this.x = near.p.x; this.y = near.p.y; this.play('breathe'); this.hangOn() } else this.travel(near.p); return }
+    this.x = home.x; this.y = this.h + UNDER
+    this.set(home, new ZonkoArms.Haul([{ x: home.x, y: home.y }], { foot: HALF }), 'land')
+  }
+  // Down behind the message box, when a question comes up and he'll sit beside it.
+  leave() {
+    if (this.away || this.leaving) return
+    const home = this.home(this.x)
+    this.inside = this.job = null
+    this.leaving = true; this.fall = this.held = this.plan = this.reply = this.pose = this.cheer = null; this.sway = this.slide = 0
+    this.set({ x: home.x, y: this.h + UNDER, under: true }, new ZonkoArms.Haul([{ x: home.x, y: home.y - 8 }, { x: home.x, y: this.h + UNDER }], { fast: 1.5 }), 'breathe')
+  }
+  // ---- in the line of the command that's running ----
+  // The row at the end of the chat says what Claude is doing. That's the lowest line there is.
+  line() {
+    const words = this.solid.filter((s) => s.words && s.b < this.h && s.r - s.l > 8), low = Math.max(...words.map((s) => s.b))
+    const row = words.filter((s) => s.b > low - 9)
+    if (!row.length) return null
+    const l = Math.min(...row.map((s) => s.l)), end = Math.max(...row.map((s) => s.r)), t = Math.max(low - 24, Math.min(...row.map((s) => s.t)))
+    // The end of the row is left free: that's where the time is.
+    const last = row.reduce((a, b) => (b.l > a.l ? b : a)), timed = row.length > 1 && last.r - last.l < 70, need = l + 48 + (this.words?.length ?? 0) / DOT
+    const free = timed ? last.l - 5 : end - l > 200 ? clamp(need, end - 40, end + 12) : end + 12
+    return { l: Math.max(4, l - 11), r: Math.min(this.w - 4, Math.max(l + 110, free)), y: (t + low) / 2 }
+  }
+  // Right into it. roam/goo.js has how that goes.
+  dive(job) {
+    const l = this.away || this.leaving || this.held || this.surface.isMotionReduced || this.y > this.h - HALF + 6 ? null : this.line()      // climbing up from behind the message box he finishes that first
+    if (!l) return
+    if (this.go) { this.go.let_go?.(); this.go = null }
+    this.job = job; this.fall = this.plan = this.reply = this.pose = this.cheer = null; this.sway = this.slide = this.lean = this.tense = this.vx = this.vy = 0; this.arms.tugs = []; this.lost = 0; this.wake()
+    this.inside = new Dive(l, { x: this.x, y: this.y }, this.h); this.inside.room = clamp(l.y - this.top - 20, 8, 46)
+  }
+  // While he's in there: on when the line grows, glad when it worked, and out when it's over or the line is gone.
+  wade(dt) {
+    const g = this.inside, now = this.line()
+    if (now) { this.lost = 0; g.row.l = now.l; const r = this.job?.state === 'in' ? now.r : Math.max(now.r, g.row.r); g.reach(g.row.r + (r - g.row.r) * (1 - Math.exp(-dt * 16))) } else this.lost += dt
+    if (this.job?.state === 'ok') g.please(); else if (this.job?.state === 'in') g.again()
+    if (!g.leaving && (!this.job || this.lost > .5)) { const at = this.home(clamp(g.row.r + 30, 40, this.w - 40)); this.spot = at; g.leave({ x: at.x, y: Math.min(at.y, this.h - HALF) }) }
+    g.step(dt)
+    this.x = g.goo.body.x; this.y = g.goo.body.y
+    if (!g.over) return
+    this.inside = this.job = null; this.lost = false; this.x = this.spot.x; this.y = this.spot.y; this.play('land'); this.next = between(6, 12)
+  }
+  // Everything of his, up or down, with whatever he's in the middle of.
+  move(d) {
+    this.y += d; this.go?.shift(d)
+    for (const a of this.arms.tugs) { a.y += d; a.gy += d; a.fy += d }
+    for (const p of this.arms.drops) p.y += d
   }
   get still() { return !this.go && !this.held && !this.fall }
   hits(x, y, pad = 1) { return this.solid.some((s) => x + 16 + pad > s.l && x - 16 - pad < s.r && y + HALF - 1 > s.t && y - HALF - pad < s.b) }
-  free(x, y) { return x > 20 && x < this.w - 20 && y > 22 && y <= this.h - HALF + 1 && !this.hits(x, y) }
+  free(x, y) { return x > 20 && x < this.w - 20 && y > this.top + 22 && y <= this.h - HALF + 1 && !this.hits(x, y) }
   // On top of the message box, where there's nothing written behind him if possible.
   home(near = this.w - 60) {
     const y = this.h - HALF
@@ -390,12 +789,13 @@ class Zonko {
   ride() {
     const { on, dy } = this.spot
     let best = null
-    for (const s of this.solid) if (Math.abs(s.l - on.l) < 3 && Math.abs(s.r - on.r) < 3 && Math.abs(s.b - s.t - on.h) < 4 && (!best || Math.abs(s.t + dy - this.y) < Math.abs(best.t + dy - this.y))) best = s
-    if (!best || Math.abs(best.t + dy - this.y) > 500) { this.lost = true; return }
-    this.lost = false
-    const d = best.t + dy - this.y
-    if (Math.abs(d) > .4) { this.y += d; this.spot.y = this.y; for (const a of this.arms.tugs) { a.y += d; a.gy += d; a.fy += d } }
+    for (const s of this.solid) if (Math.abs(s.l - on.l) < 3 && Math.abs(s.r - on.r) < 3 && Math.abs(s.b - s.t - on.h) < 4 && (!best || Math.abs(s.t + dy - this.spot.y) < Math.abs(best.t + dy - this.spot.y))) best = s
+    const d = best ? best.t + dy - this.spot.y : 0
+    this.lost = !best || Math.abs(d) > 200
+    // He catches up in a few drawings, whether he's sitting on it or on his way there.
+    if (!this.lost && Math.abs(d) > .4) { this.spot.y += d; this.slide += d }
   }
+  hangOn() { if (!this.spot.hang) return; const a = this.arms.tug({ x: this.x, y: this.y }, this.x + this.spot.hang.x, this.y + this.spot.hang.y, .1); a.stay = true; this.sway = 1 }
   // ---- moves ----
   play(...moves) { this.clip = moves[0].replace(/[<]/, ''); this.flip = moves[0].endsWith('<'); this.t = 0; this.queue = moves.slice(1); this.from = undefined }
   idle() {
@@ -424,14 +824,16 @@ class Zonko {
     const dx = spot.x - this.x, dy = spot.y - this.y, far = Math.hypot(dx, dy), foot = spot.hang ? 0 : HALF
     if (!spot.hang && !this.spot?.hang && far < 230 && dy > -30 && Math.random() < .5) {
       const vault = ZonkoTricks.vault({ x: this.x, y: this.y }, spot)
-      if (vault && this.y > 100) return this.set(spot, new ZonkoTricks.Stunt(vault), any(['land', 'stick', 'wobble']))
+      if (vault && this.y > this.top + 100) return this.set(spot, new ZonkoTricks.Stunt(vault), any(['land', 'stick', 'wobble']))
     }
-    const go = Math.abs(dx) > 150 && Math.abs(dy) < Math.abs(dx) * .8 && Math.min(this.y, spot.y) > 90 ? new ZonkoArms.Swing({ x: spot.x, y: spot.y }, { foot, top: 14 }) : new ZonkoArms.Haul([{ x: spot.x, y: spot.y }], { foot })
+    const go = Math.abs(dx) > 150 && Math.abs(dy) < Math.abs(dx) * .8 && Math.min(this.y, spot.y) > this.top + 90 ? new ZonkoArms.Swing({ x: spot.x, y: spot.y }, { foot, top: this.top + 14, floor: this.h - HALF }) : new ZonkoArms.Haul([{ x: spot.x, y: spot.y }], { foot })
     this.set(spot, go, spot.hang ? 'breathe' : 'land')
   }
+  band(y) { return clamp(Math.floor((y - this.top) / (this.h - this.top) * 4), 0, 3) }
   wander() {
     const all = this.spots().map((p) => ({ p, d: Math.hypot(p.x - this.x, p.y - this.y) })).filter(({ d }) => d > 70)
-    const words = all.filter(({ p }) => p.on), pick = any(words.length && Math.random() < .8 ? words : all)
+    // Mostly to where he hasn't been for a while, so he gets the whole height of the chat.
+    const pick = all.map((q) => ({ p: q.p, luck: Math.random() ** ((1 + this.been[this.band(q.p.y)] / 8) / (q.p.on ? 3 : 1)) })).sort((a, b) => b.luck - a.luck)[0]
     if (pick) this.travel(pick.p)
   }
   flee() {
@@ -440,31 +842,68 @@ class Zonko {
     this.travel(near ?? this.home(this.x)); this.next = this.flees.length < 3 ? between(15, 30) : 45
   }
   // Tricks are worked out ahead, a little every tick, so he always lands somewhere empty.
-  trick(kind = any(['run', 'run', 'bounce', 'sling', 'giant'])) {
-    const lands = this.spots().filter((p) => !p.hang), box = { l: 20, r: this.w - 20, t: 22, b: this.h - HALF }
-    this.plan = { left: [kind, ...['run', 'sling', 'bounce'].filter((k) => k !== kind)], lands, box, now: null, tries: 0 }
+  lands() { return this.spots().filter((p) => !p.hang).map((spot) => ({ x: spot.x, y: spot.y, on: spot.on ?? 'floor', spot, w: (spot.on ? 1.5 : 0) - Math.min(2, this.been[this.band(spot.y)] / 30) })) }
+  get box() { return { l: 20, r: this.w - 20, t: this.top + 22, b: this.h - HALF } }
+  // Never the same one twice running.
+  trick(first) {
+    const weights = { run: 5, keep: 3, chain: 3, wall: 3, giant: 2, sling: 1.5, bounce: 1 }
+    const left = Object.entries(weights).map(([k, n]) => [k, k === first ? 2 : Math.random() ** (1 / (n * (k === this.past[0] ? .02 : k === this.past[1] ? .3 : 1)))]).sort((a, b) => b[1] - a[1]).map(([k]) => k)
+    this.plan = { left: left.slice(0, 4), lands: this.lands(), box: this.box, now: null }
   }
   think() {
     const p = this.plan
     if (!this.still) return
     // The app runs this many times slower than a browser page does, so he takes the best he's found in about a third of a second.
-    if (p.now && !p.now.done && !(p.now.best && p.looks >= 10) && p.looks < (p.now.kind === 'run' ? 25 : 10)) { p.looks++; p.now.work(4); return }
+    if (p.now && !p.now.done && !(p.now.best && p.looks >= 10) && p.looks < (p.now.kind === 'run' ? 25 : 12)) { p.looks++; p.now.work(4); return }
     const best = p.now?.best
-    if (best) { this.plan = null; this.set(best.land, new ZonkoTricks.Stunt(best), any(['stick', 'stick', 'wobble', 'splat', 'dizzy'])); return }
+    // The text moved while he was thinking, so this no longer starts where he is.
+    if (best && Math.hypot(p.now.from.x - this.x, p.now.from.y - this.y) > 2) { this.plan = null; this.later = .3; return }
+    if (best) { this.x = p.now.from.x; this.y = p.now.from.y }
+    if (best) { this.past = [p.now.kind, ...this.past].slice(0, 2); this.plan = null; this.set(best.land.spot, new ZonkoTricks.Stunt(best), best.end ?? ending(best)); return }
     const kind = p.left.shift()
     if (kind && p.lands.length) { p.looks = 0; p.now = new ZonkoTricks.Plan(kind, { x: this.x, y: this.y }, p.box, p.lands); return }
     this.plan = null; this.inPlace()       // no room for a big one
   }
   inPlace() {
-    const up = clamp(this.y - 24, 16, 90), vy = -Math.sqrt(2 * 1900 * up), T = -2 * vy / 1900
+    const up = clamp(this.y - this.top - 24, 16, 90), vy = -Math.sqrt(2 * 1900 * up), T = -2 * vy / 1900
     const spot = this.spot?.hang ? this.home(this.x) : this.spot
     if (spot !== this.spot) return this.travel(spot)
     this.set(spot, new ZonkoTricks.Stunt({ acts: [{ k: 'coil', T: .16 }, { k: 'fly', x: this.x, y: this.y, vx: 0, vy, T, flips: 1, d: any([-1, 1]) }], land: spot }), 'stick')
   }
+  // ---- thrown ----
+  // What he does with a throw goes by how hard, which way and what's there. He's thrown first and has the idea on the way.
+  thrown(v) {
+    const now = Date.now(), speed = Math.hypot(v.x, v.y), k = Math.min(1, 1200 / speed), from = { x: this.x, y: this.y, vx: v.x * k, vy: v.y * k }, box = this.box, lands = this.lands()
+    this.throws = [...this.throws.filter((t) => now - t < 20000), now]
+    if (speed < 330 || lands.length < 3) return false
+    for (const l of [...lands].sort((a, b) => Math.hypot(a.x - this.x, a.y - this.y) - Math.hypot(b.x - this.x, b.y - this.y)).slice(0, 2)) l.mouse = true       // where your hand is
+    const T = from.vy > 0 ? clamp((box.b - from.y - 12) / (from.vy + 200) * .5, .035, .3) : clamp((from.y - box.t) / -from.vy * .8, .035, .3), at = ZonkoTricks.after(from, T)
+    const go = new ZonkoTricks.Stunt({ acts: [{ k: 'toss', T, y: 0 }], land: null })
+    go.v = { x: from.vx, y: from.vy }; go.lean0 = go.lean = this.lean || 0
+    this.go = go; this.after = 'land'; this.queue = []
+    this.reply = { go, at, box: { ...box, b: Math.max(box.b, at.y + 2) }, lands, left: ZonkoTricks.answers(v, box, from, this.tossed, Math.min(3, this.throws.length - 1)), now: null, looks: 0 }
+    return true
+  }
+  answer() {
+    const r = this.reply
+    if (this.go !== r.go) { this.reply = null; return }
+    const until = Date.now() + 8
+    do {
+      if (!r.now) { const kind = r.left.shift(); if (!kind) return; r.looks = 0; r.now = new ZonkoTricks.Plan(kind, { x: r.at.x, y: r.at.y, vx: r.at.vx, vy: r.at.vy }, r.box, r.lands) }
+      r.now.work(Math.max(1, until - Date.now()))
+      if (!r.now.done && !(r.now.best && ++r.looks > 1) && r.looks < 3) { r.looks += r.now.best ? 0 : 1; return }
+      const { best, kind } = r.now
+      r.now = null
+      if (!best) continue
+      r.go.acts.push(...best.acts); r.go.land = best.land; this.spot = best.land.spot; this.lost = false; this.after = best.end ?? ending(best); this.tossed = [kind, ...this.tossed].slice(0, 2); this.reply = null
+      return
+    } while (Date.now() < until)
+  }
   moment(kind) {
+    if (this.inside) return
     this.wake()
     if (kind === 'cheer' || kind === 'trick') return this.trick()
-    if (kind === 'tests') return this.trick(any(['bounce', 'sling']))
+    if (kind === 'tests') return this.trick(any(['bounce', 'sling', 'chain']))
     if (kind === 'learned') { if (this.still) this.play('done'); this.later = 2.6; return }
     const move = { notice: 'poke', count: 'work', alert: 'spike' }[kind]
     if (move && this.still) this.play(move)
@@ -472,7 +911,7 @@ class Zonko {
   // ---- being picked up ----
   pointer(e) {
     const x = (e.fine?.x ?? e.x + .5) / DOT, y = (e.fine?.y ?? e.y + .5) / ROW
-    if (e.type === 'down' && Math.hypot(x - this.x, y - this.y) < 30) {
+    if (e.type === 'down' && !this.away && !this.leaving && !this.inside && Math.hypot(x - this.x, y - this.y) < 30) {
       this.wake(); this.held = { x, y, dx: this.x - x, dy: this.y - y, t: Date.now(), far: 0, vx: 0, vy: 0, at: Date.now() }; return true
     }
     const h = this.held
@@ -480,53 +919,77 @@ class Zonko {
     if (e.type === 'move') {
       const now = Date.now(), dt = Math.max(8, now - h.at) / 1000
       h.vx = h.vx * .5 + (x - h.x) / dt * .5; h.vy = h.vy * .5 + (y - h.y) / dt * .5; h.far += Math.hypot(x - h.x, y - h.y); h.x = x; h.y = y; h.at = now
-      if (h.far > 5 && !h.up) { h.up = true; this.go = this.fall = this.plan = null; for (const a of this.arms.tugs) a.home = true; this.play('air') }
-      if (h.up) { this.x = clamp(x + h.dx, 18, this.w - 18); this.y = clamp(y + h.dy, 18, this.h - HALF) }
+      if (h.far > 5 && !h.up) { h.up = true; h.dx = clamp(this.x - x, -24, 24); h.dy = clamp(this.y - y, -24, 24); this.slide = 0; this.leaving = false; this.go = this.fall = this.plan = this.reply = null; for (const a of this.arms.tugs) a.home = true; this.play('air') }
+      if (h.up) { this.x = clamp(x + h.dx, 18, this.w - 18); this.y = clamp(y + h.dy, this.top + 18, this.h - HALF) }
     }
     if (e.type === 'up') {
       this.held = null
       if (!h.up) { if (this.still) { if (this.poked && Date.now() - this.poked < 1500) this.trick(); else this.play('poke'); this.poked = Date.now() } return true }
       const old = Date.now() - h.at > 90
-      this.fall = { vx: old ? 0 : clamp(h.vx, -1400, 1400), vy: old ? 0 : clamp(h.vy, -1400, 900), t: 0 }
+      const v = { x: old ? 0 : clamp(h.vx, -1400, 1400), y: old ? 0 : clamp(h.vy, -1400, 900) }
+      if (!this.roam || !this.thrown(v)) this.fall = { vx: v.x, vy: v.y, t: 0 }
     }
     return true
   }
   drop(dt) {
     const f = this.fall, before = this.y; f.t += dt; f.vy += 1900 * dt; this.x += f.vx * dt; this.y += f.vy * dt
     if (this.x < 18 || this.x > this.w - 18) { this.x = clamp(this.x, 18, this.w - 18); f.vx *= -.55 }
-    if (this.y < 18) { this.y = 18; f.vy = Math.abs(f.vy) * .3 }
+    if (this.y < this.top + 18) { this.y = this.top + 18; f.vy = Math.abs(f.vy) * .3 }
     let spot = null
     if (f.vy > 0) for (const s of this.solid) if (s.words && this.x > s.l + 6 && this.x < s.r - 6 && before + HALF <= s.t + 2 && this.y + HALF >= s.t && this.free(this.x, s.t - HALF - .5)) spot = { x: this.x, y: s.t - HALF - .5, on: { l: s.l, r: s.r, h: s.b - s.t }, dy: -HALF - .5 }
     if (!spot && this.y >= this.h - HALF) spot = { x: this.x, y: this.h - HALF, floor: true, behind: this.hits(this.x, this.h - HALF) }
     this.lean = clamp(f.vx / 30, -24, 24)
     if (!spot) return
-    this.spot = spot; this.x = spot.x; this.y = spot.y; this.lean = 0; this.fall = null; this.lost = Boolean(spot.floor && this.x < this.edge); this.play(f.vy > 1150 ? any(['splat', 'dizzy']) : 'land'); this.next = between(10, 20)
+    this.spot = spot; this.x = spot.x; this.y = spot.y; this.slide = 0; this.fall = null; this.lost = Boolean(spot.floor && this.x < this.edge); this.play(f.vy > 1150 ? any(['splat', 'dizzy']) : 'land'); this.next = between(10, 20)
   }
   // ---- one tick ----
   tick(dt) {
     const s = this.surface
-    if (!this.w) return
-    if (s.isMotionReduced) { this.go = this.fall = this.plan = null; this.spot = this.home(); this.x = this.spot.x; this.y = this.spot.y; this.clip = 'breathe'; this.t = 0; this.lean = 0; this.arms.tugs = []; return }
+    if (!this.w || this.away) return
+    if (s.isMotionReduced) { this.inside = this.job = null; if (this.leaving) return this.gone(); this.slide = 0; this.go = this.fall = this.plan = this.reply = this.cheer = null; this.spot = this.home(); this.x = this.spot.x; this.y = this.spot.y; this.clip = 'breathe'; this.t = 0; this.lean = 0; this.arms.tugs = []; return }
     this.quiet = this.working ? 0 : this.quiet + dt
-    const c = { x: this.x, y: this.y, r: 15 }
+    // Small steps, however long the app took: the goo springs, and big steps would shake it.
+    if (this.inside) return this.wade(dt)
+    if (this.slide) { const d = Math.abs(this.slide) < .5 ? this.slide : clamp(this.slide * (1 - Math.exp(-dt * 20)), this.go ? -14 : -40, this.go ? 14 : 40); this.slide -= d; this.move(d) }
+    const c = { x: this.x, y: this.y, r: 15 }, flew = this.lean || 0
+    if (this.reply) this.answer()
     if (this.go) {
       const q = this.go.step(dt, c, this.arms)
-      this.x = q.x; this.y = q.y; this.vx = q.vx; this.vy = q.vy; this.lean = q.lean ?? clamp((q.vx || 0) / 40, -16, 16); this.tense = this.go.tense || 0; this.pose = this.go.pose
+      // A wall he slides down can end below the top of the message box. He doesn't.
+      this.x = q.x; this.y = this.go.acts && !this.leaving ? Math.min(q.y, this.h - HALF + 2) : q.y; this.vx = q.vx; this.vy = q.vy; this.lean = q.lean ?? clamp((q.vx || 0) / 40, -16, 16); if (!this.go.acts) this.lean = flew + (this.lean - flew) * Math.min(1, dt * 22); this.tense = this.go.tense || 0; this.pose = this.go.pose
+      if (this.go.lost && this.leaving) return this.gone()
+      if (this.go.lost) {       // nothing clever came to him
+        const { vx, vy } = this.go.s
+        this.go.let_go(); this.go = this.reply = this.pose = null; this.tense = 0; this.fall = { vx, vy, t: 0 }; this.arms.work(dt, { x: this.x, y: this.y }); return
+      }
       const face = q.face === undefined ? (Math.hypot(q.vx, q.vy) > 60 ? (q.vx < -30 ? 'airl' : 'airr') : null) : q.face
       const move = { airl: 'air', airr: 'air', air: 'air', whee: 'whee' }[face] ?? 'breathe', flip = face === 'airl'
       if (this.clip !== move || this.flip !== flip) { this.clip = move; this.flip = flip; this.t = 0; this.queue = [] }
       this.t = (this.t + dt) % (MOVES[move].n / 30)
       if (this.go.done) {
         const hard = this.go.hitAt || 0
-        this.go = null; this.pose = null; this.tense = 0; this.lean = 0; this.x = this.spot.x; this.y = this.spot.y; this.vx = this.vy = 0; this.play(this.after || 'land')
-        if (this.spot.hang) { const a = this.arms.tug({ x: this.x, y: this.y }, this.x + this.spot.hang.x, this.y + this.spot.hang.y, .1); a.stay = true; this.sway = 1 } else if (hard > 500) this.arms.spill(c, 0, -60, 3)
-        this.next = this.working ? between(40, 80) : between(12, 30)
+        this.go = null; this.pose = null; this.tense = 0; this.vx = this.vy = 0
+        if (this.spot.under) return this.gone()
+        // The place he was going to isn't there any more: down he falls, to whatever is.
+        if (Math.hypot(this.spot.x - this.x, this.spot.y - this.slide - this.y) > 14) { this.slide = 0; this.fall = { vx: 0, vy: 0, t: 0 }; return }
+        this.x = this.spot.x; this.y = this.spot.y - this.slide; this.play(this.after || 'land')
+        if (this.after === 'stick') this.cheer = { t: 0 }
+        if (this.throws.length > 5) { this.throws = []; this.cheer = null; this.queue = ['spike'] }        // that's enough of that
+        if (this.spot.hang) this.hangOn(); else if (hard > 500) this.arms.spill(c, 0, -60, 3)
+        this.next = this.working ? between(14, 28) : this.spot.floor ? between(4, 9) : between(7, 16)
       }
     } else if (this.fall) { this.clip = 'whee'; this.t = (this.t + dt) % 1; this.drop(dt) }
     else if (this.held?.up) this.t = (this.t + dt) % 1
     else {
       this.advance(dt)
+      this.been[this.band(this.y)] += dt; this.been = this.been.map((n) => n * (1 - dt / 180))
+      if (this.cheer) {          // nailed it: both arms up
+        this.cheer.t += dt
+        if (!this.cheer.arms && this.cheer.t > .24) this.cheer.arms = [-1, 1].map((k) => this.arms.tug(c, c.x + k * 19, c.y - 21, .13))
+        if (this.cheer.t > 1.15) { this.cheer.arms?.forEach((a) => { a.home = true }); this.cheer = null }
+      }
       if (this.sway > 0) { this.sway = Math.max(0, this.sway - dt * .5); this.lean = Math.sin(this.sway * 16) * 13 * this.sway ** 2 }
+      else if (this.lean) this.lean = Math.abs(this.lean) < 1 ? 0 : this.lean * Math.exp(-dt * 20)
       for (const a of this.arms.tugs) if (a.stay) a.taut = 1
       if (this.later && (this.later -= dt) <= 0) { this.later = 0; this.trick() }
       if (this.plan) this.think()
@@ -536,8 +999,8 @@ class Zonko {
         if (this.covered > .35) { this.covered = 0; this.flee() }
         else if (this.roam && s.isWindowFocused && !this.asleep && (this.next -= dt) <= 0 && !this.queue.length && this.clip === 'breathe') {
           if (this.quiet > SHOW_OFF && !this.shown) { this.shown = true; this.trick('run') }
-          else if (this.spot.floor && Math.random() < .25) { const left = this.x - 46 > this.edge + 34 && this.free(this.x - 46, this.y), side = this.free(this.x + 92, this.y) ? '' : '<'; if (side && !(left && this.x - 92 > this.edge + 34 && this.free(this.x - 92, this.y))) this.wander(); else this.play(`step${side}`, `step${side}`); this.next = between(14, 30) }
-          else { this.next = 20; this.wander() }
+          else if (this.spot.floor && Math.random() < .25) { const left = this.x - 46 > this.edge + 34 && this.free(this.x - 46, this.y), side = this.free(this.x + 92, this.y) ? '' : '<'; if (side && !(left && this.x - 92 > this.edge + 34 && this.free(this.x - 92, this.y))) this.wander(); else this.play(`step${side}`, `step${side}`); this.next = between(7, 15) }
+          else { this.next = 12; if (!this.working && Math.random() < .5) this.trick(); else this.wander() }
         }
         if (!this.roam && !this.spot.floor && this.still) this.travel(this.home())
       }
@@ -545,74 +1008,119 @@ class Zonko {
     }
     this.arms.follow(c, 0, dt); this.arms.work(dt, { x: this.x, y: this.y })
   }
-  get busy() { return !this.still || !this.arms.tugs.every((a) => a.stay && a.t === 1 && a.hit <= 0) || this.arms.drops.length > 0 || this.sway > 0 || Boolean(this.plan) || this.clip === 'step' }
+  gone() { this.go = null; this.away = true; this.leaving = false; this.arms.tugs = []; this.arms.drops = []; this.surface.post({ gone: true }) }
+  get busy() { return !this.still || Boolean(this.inside) || Boolean(this.slide) || Math.abs(this.lean) > 0 || !this.arms.tugs.every((a) => a.stay && a.t === 1 && a.hit <= 0) || this.arms.drops.length > 0 || this.sway > 0 || Boolean(this.plan) || Boolean(this.cheer) || this.clip === 'step' }
   // ---- drawing ----
   draw() {
+    if (this.inside) return this.drawInside()
+    const fast = !this.still
     const { Box } = this.surface.elements, name = this.pose ? 'flip' : this.clip, flip = this.pose ? this.pose.name === 'flipl' : this.flip
-    const i = this.pose ? this.pose.frame : pictureAt(name, this.t * 30), lean = Math.round((this.lean || 0) / 5) * 5
+    const i = this.pose ? this.pose.frame : pictureAt(name, this.t * 30), lean = Math.round((this.lean || 0) / 3) * 3
     const press = clamp(Math.abs(this.tense || 0), 0, 1.5), sx = 1 + press * .09, sy = 1 - press * .11
     const behind = this.solid.filter((s) => s.words && this.x + 28 > s.l && this.x - 26 < s.r && this.y + 20 > s.t && this.y - 34 < s.b)
-    const paint = (list, ox, oy) => list.map(([x, y, w, h, c]) => Box({ position: 'absolute', left: near((x * sx + ox) * DOT), top: near((y * sy + oy) * ROW), width: near((w * sx + .45) * DOT), height: near((h * sy + .45) * ROW), backgroundColor: COLOURS[c] }))
+    if (this.y > this.h - HALF + 2) behind.push({ l: -1e6, r: 1e6, t: this.h, b: this.h + 200 })      // the message box is in front of him
+    const paint = (list, ox, oy) => list.map(([x, y, w, h, c]) => Box({ position: 'absolute', left: near((x * sx + ox) * DOT), top: near((y * sy + oy) * ROW), width: near((w * sx + .45) * DOT), height: near((h * sy + .45) * ROW), backgroundColor: COLOURS[fast && c === 1 ? 2 : c] }))
     let body, at
     if (behind.length) {
       const dots = turned(pictures(name)[i], lean, flip), l = this.x - BIG / 2, t = this.y - BIG / 2
       for (const s of behind) for (let y = Math.max(0, Math.floor(s.t - t)); y < Math.min(BIG, s.b - t); y++) for (let x = Math.max(0, Math.floor(s.l - l)); x < Math.min(BIG, s.r - l); x++) dots[y * BIG + x] = 0
-      body = paint(boxes(dots, BIG, BIG), 0, 0); at = OFF
+      body = paint(boxes(fast ? plainly(dots) : dots, BIG, BIG), 0, 0); at = OFF
     } else {
-      const key = `${name}${i}${flip ? '<' : ''}${lean},${sx.toFixed(2)}`
+      const key = `${name}${i}${flip ? '<' : ''}${lean},${sx.toFixed(2)}${fast ? 'f' : ''}`
       body = this.cache.get(key); at = lean || flip ? OFF : { x: 0, y: 0 }
       if (!body) {
         const [dots, size, high] = lean || flip ? [turned(pictures(name)[i], lean, flip), BIG, BIG] : [pictures(name)[i], W, H]
         // he squashes against the floor, not in the air
-        body = paint(boxes(dots, size, high), (MID.x + at.x) * (1 - sx), (MID.y + at.y + HALF) * (1 - sy))
-        this.cache.set(key, body); if (this.cache.size > 60) this.cache.delete(this.cache.keys().next().value)
+        body = paint(boxes(fast ? plainly(dots) : dots, size, high), (MID.x + at.x) * (1 - sx), (MID.y + at.y + HALF) * (1 - sy))
+        this.cache.set(key, body); if (this.cache.size > 160) this.cache.delete(this.cache.keys().next().value)
       }
     }
-    const goo = []
-    const dab = (x, y, r, colour, high = r) => { if (!this.solid.some((s) => s.words && x > s.l && x < s.r && y > s.t && y < s.b)) goo.push(Box({ position: 'absolute', left: near((x - r) * DOT), top: near((y - high) * ROW), width: near(2 * r * DOT), height: near(2 * high * ROW), backgroundColor: colour })) }
-    const blob = (x, y, r, colour) => { dab(x, y, r, colour, r * .55); dab(x, y, r * .55, colour, r) }
-    this.arms.tugs.forEach((a) => {
-      const dx = a.x - this.x, dy = a.y - this.y, d = Math.hypot(dx, dy) || 1, n = Math.min(70, Math.ceil(d / 2.6)), sag = (1 - (a.taut || 0)) * Math.min(12, d * .12), wave = a.t < 1 ? Math.sin(a.t * 8) * 11 * (1 - a.t) : 0
-      for (const edge of [1, 0]) for (let j = 0; j <= n; j++) {
-        const u = j / n, b = 4 * u * (1 - u), r = 2.3 * (1 - u) ** 3 + 1.35 + .7 * u ** 6 + edge
-        dab(this.x + dx * u - dy / d * wave * b, this.y + dy * u + dx / d * wave * b + sag * b, r, edge ? RIM : GOO)
-      }
-      blob(a.x, a.y, 3 + (a.hit || 0) * 1.4 + 1, RIM); blob(a.x, a.y, 3 + (a.hit || 0) * 1.4, GOO)
+    // His arms and the bits that fly off him, never over the words.
+    const { tugs, drops } = this.arms, me = { x: this.x, y: this.y, r: 9 }, clear = ([x, y, w, h]) => !this.solid.some((s) => s.words && x + w / 2 > s.l && x + w / 2 < s.r && y + h / 2 > s.t && y + h / 2 < s.b)
+    const goo = tugs.flatMap((a) => {
+      const d = Math.hypot(a.x - this.x, a.y - this.y) || 1, sag = (1 - (a.taut || 0)) * Math.min(12, d * .12), wave = a.t < 1 ? Math.sin(a.t * 8) * 11 * (1 - a.t) : 0
+      return gooBoxes({ body: me, drops: [{ x: a.x, y: a.y, r: 3.6 + (a.hit || 0) * 1.4, w: 1.7, bend: wave + sag * (a.x - this.x) / d }], box: null }, this.h, Math.max(90, 420 / tugs.length))
     })
-    this.arms.drops.forEach((p) => { blob(p.x, p.y, p.r + 1, RIM); blob(p.x, p.y, p.r, GOO) })
-    return Box({ width: '100%', height: '100%', children: [...goo, Box({ key: 'zonko', position: 'absolute', left: near((this.x - MID.x - at.x) * DOT), top: near((this.y - MID.y - at.y) * ROW), width: near((at === OFF ? BIG : W) * DOT), height: near((at === OFF ? BIG : H) * ROW), children: body })] })
+    for (const p of drops) goo.push(...gooBoxes({ body: { x: p.x, y: p.y, r: p.r + .6 }, drops: [], box: null }, this.h))
+    const put = gooPut(Box), extra = goo.filter(clear).map(put)
+    return Box({ width: '100%', height: '100%', children: [...extra, Box({ key: 'zonko', position: 'absolute', left: near((this.x - MID.x - at.x) * DOT), top: near((this.y - MID.y - at.y) * ROW), width: near((at === OFF ? BIG : W) * DOT), height: near((at === OFF ? BIG : H) * ROW), children: body })] })
   }
-  look() { return `${this.x?.toFixed(1)},${this.y?.toFixed(1)},${this.pose ? this.pose.name + this.pose.frame : this.clip + this.flip + pictureAt(this.clip, this.t * 30)},${Math.round((this.lean || 0) / 5)},${(this.tense || 0).toFixed(1)}` }
+  // Him and the line as one piece of goo, with the words written on it again, since it covers them.
+  drawInside() {
+    const g = this.inside, { Box, Text } = this.surface.elements, put = gooPut(Box)
+    const out = gooBoxes(g.goo, this.h).map(put), { l, r, y } = g.row, from = l + 12, room = Math.floor((r - 46 - from) * DOT), cut = Math.max(0, g.shown - from), words = this.words
+    if (words && Text && room > 5 && cut < room / DOT) out.push(Box({ key: 'words', position: 'absolute', left: near((from + cut) * DOT), top: near((y - 12) * ROW), width: near(room - cut * DOT), height: 1.5, overflow: 'hidden', children: [
+      Box({ position: 'absolute', left: near(-cut * DOT), top: .25, width: room, height: 1, children: [Text({ color: '#e9eef4', wrap: 'truncate-end', children: [words.length > room ? `${words.slice(0, room - 1).trimEnd()}…` : words] })] })] }))
+    out.push(...gooEyes(g.ex.v + g.gx.v, g.ey.v + g.gy.v, clamp(g.lid.v, 0, .9), g.glad).filter((b) => b[1] < this.h).map(put))
+    return Box({ width: '100%', height: '100%', children: out })
+  }
+  look() { if (this.inside) return `in${this.inside.time}`; return `${this.x?.toFixed(1)},${this.y?.toFixed(1)},${this.pose ? this.pose.name + this.pose.frame : this.clip + this.flip + pictureAt(this.clip, this.t * 30)},${Math.round((this.lean || 0) / 3)},${(this.tense || 0).toFixed(1)}` }
+}
+
+// By a question he stopped a command for: out of a flat puddle he rises, wide awake, with orange eyes. The app takes away everything
+// that floats over the chat while a question is open, so there he's drawn in the row above the message box.
+const PUDDLE = { wide: 105, high: 96 }
+function Sitting(surface) {
+  const { Box } = surface.elements
+  if (!surface.state) {
+    const born = Date.now()
+    surface.every(66, () => { if (!surface.isMotionReduced && surface.isWindowFocused) surface.setState({ t: (Date.now() - born) / 1000 }) })
+    surface.setState({ t: 0 })
+    surface.post({ sat: true })
+    return Box({ width: '100%', height: '100%', children: [] })
+  }
+  const t = surface.isMotionReduced ? 3 : surface.state.t, { wide, high } = PUDDLE, mid = wide / 2, floor = high - 9
+  const up = 1 - Math.exp(-t * 5) * Math.cos(t * 11), hop = Math.sin(t * 2.4) * 1.3, y = floor - 31 * clamp(up, 0, 1.3) - hop, out = 1 - Math.exp(-t * 6)
+  const goo = { body: { x: mid, y, r: 6 + 17 * Math.min(1, out) }, box: { x: mid, y: floor, w: 20 + 72 * out, h: 12, r: 6 }, drops: [{ x: mid, y: floor - 6, r: 13 * out, l: 6, w: 0 }], wob: .5, time: t * .25 }
+  const blink = t % 3.4 > 3.28 ? .9 : 0
+  const put = gooPut(Box)
+  return Box({ width: '100%', height: '100%', children: [...gooBoxes(goo, high), ...gooEyes(mid, y - 1, blink, false, [255, 150, 62], 1.45)].map(put) })
 }
 
 export default function Roamer(props, surface) {
+  if (props.sit) return Sitting(surface)
   const { Box } = surface.elements
   if (!surface.state) {
     const zonko = new Zonko(surface)
     zonko.heard = props.seen ?? props.n ?? 0      // a moment from while he was away still counts
-    let last = Date.now(), wait = 0, seen = ''
+    let last = Date.now(), wait = 0, seen = '', where = ''
+    zonko.drawn = true; zonko.from = undefined; zonko.at = props.at; zonko.hidden = Boolean(props.tuck)
     surface.onPointer((e) => zonko.pointer(e))
     surface.every(33, () => {
-      const now = Date.now(), dt = Math.min(.05, (now - last) / 1000)
+      const now = Date.now()
+      // He only moves on once the last move has been drawn, and never further than his own width at a time. On a busy computer he gets
+      // slower that way, where he used to be somewhere else all of a sudden.
+      if (!zonko.drawn && now - last < 1000) return
+      const going = zonko.fall ?? (zonko.go ? zonko : null), speed = going ? Math.hypot(going.vx || 0, going.vy || 0) : 0, dt = Math.min(zonko.inside ? .3 : .05, (now - last) / 1000, 34 / Math.max(1, speed))
       if (!surface.isWindowFocused && zonko.still) { last = now; return }      // nobody's looking
-      if (!zonko.busy && !zonko.held && now - last < 95) return                 // resting takes ten looks a second at most
+      if (!zonko.busy && !zonko.held && now - last < (SLOW.includes(zonko.clip) ? 115 : 62)) return                // sitting still takes fewer looks
       const passed = zonko.busy ? dt : Math.min(.25, (now - last) / 1000)
       last = now
       zonko.tick(passed)
+      // Where he sits, in case the app puts him away and brings him right back.
+      if (zonko.still && !zonko.slide && !zonko.away) { const at = { x: Math.round(zonko.x), up: Math.round(zonko.h - zonko.y) }; if (`${at.x},${at.up}` !== where) { where = `${at.x},${at.up}`; surface.post({ at }) } }
       const look = zonko.look()
-      if (look !== seen || zonko.arms.tugs.some((a) => !a.stay || a.hit > 0) || zonko.arms.drops.length) { seen = look; surface.setState({ zonko, n: ++wait }) }
+      if (look !== seen || zonko.arms.tugs.some((a) => !a.stay || a.hit > 0) || zonko.arms.drops.length) { seen = look; zonko.drawn = false; surface.setState({ zonko, n: ++wait }) }
     })
     surface.setState({ zonko, n: 0 })
     surface.post({ ready: true })
     return Box({ width: '100%', height: '100%', children: [] })
   }
   const { zonko } = surface.state
-  zonko.surface = surface
+  zonko.surface = surface; zonko.drawn = true
   if (zonko.working !== Boolean(props.working)) { zonko.working = Boolean(props.working); if (zonko.working) zonko.wake() }
   zonko.roam = props.roam !== false
   zonko.edge = (props.margin ?? 0) / DOT
+  if (props.line?.words) zonko.words = props.line.words
   zonko.measure()
+  if (zonko.w && Boolean(props.tuck) !== Boolean(zonko.leaving || zonko.away)) { if (!props.tuck) zonko.enter(); else zonko.leave() }
+  // What the command he's in is up to. Without one he comes out again.
+  const job = props.line ?? null
+  if (zonko.w && !props.tuck) {
+    if (zonko.inside) zonko.job = job?.state === 'out' ? null : job
+    else if (job?.state === 'in' && job.play !== zonko.went) { zonko.dive(job); if (zonko.job) zonko.went = job.play }
+  }
   if (!zonko.w || !zonko.h) return Box({ width: '100%', height: '100%', children: [] })
   if (props.n !== undefined && props.n !== zonko.heard) { zonko.heard = props.n; surface.post({ heard: props.n }); if (props.kind) zonko.moment(props.kind) }
-  return zonko.draw()
+  return zonko.away ? Box({ width: '100%', height: '100%', children: [] }) : zonko.draw()
 }

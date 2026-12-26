@@ -19,7 +19,7 @@
       ]
     },
     {
-      "source": "/(fonts|img|motion|live)/(.*)",
+      "source": "/(fonts|img|motion)/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
