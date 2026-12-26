@@ -4,7 +4,6 @@ window.ZONKO = {
   needs: '2.1.292',
   install: '/plugin install zonko --marketplace https://zonko.company/marketplace.json',
   source: 'https://github.com/Exzerttrades/zonko',
-  windowsZip: 'https://github.com/Exzerttrades/zonko/raw/main/dist/zonko-windows.zip',
   x: 'https://x.com/ZonkoLGTM',
   // The store link. While it's null the page says "coming soon" and has no install button.
   chrome: null,
