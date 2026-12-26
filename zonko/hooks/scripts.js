@@ -4,12 +4,44 @@ import { DOES_MORE, runsFile, runsScript, sensitive, shorten } from './classify.
 const MOST_FILES = 10
 const MOST_TEXT = 40_000
 
+// Installing runs these scripts of the project too, without naming them.
+const INSTALL = /(?:^|[\s;&|(])(?:npm|pnpm|yarn|bun)\s+(?:ci|install|i)(?=\s*(?:$|[;&|)<>]|\s-|\d>))/i
+const ALONG = ['preinstall', 'install', 'postinstall', 'preprepare', 'prepare', 'postprepare']
+const LISTS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'overrides', 'resolutions', 'workspaces', 'pnpm', 'trustedDependencies']
+export const installs = (rule) => INSTALL.test(/^\w+\((.*)\)$/.exec(rule)?.[1] ?? '')
+
+const slashes = (path) => String(path ?? '').replace(/\\/g, '/').replace(/(.)\/+$/, '$1')
+const isWhole = (path) => /^(\/|[a-z]:\/)/i.test(path)
+function join(dir, path) {
+  if (isWhole(path)) return path
+  const parts = dir.split('/')
+  for (const part of path.split('/')) {
+    if (part === '..') parts.pop()
+    else if (part && part !== '.') parts.push(part)
+  }
+  return parts.join('/') || '/'
+}
+
+// The parts of a command, each with the folder it runs in. That's null where the folder can't be told.
+const MOVES = /^\s*[({]?\s*(?:cd|chdir|pushd|sl|Set-Location|Push-Location)\s+(?:(?:--|-Path|-LiteralPath|\/d)\s+)?(?:"([^"]*)"|'([^']*)'|(\S+?))\s*[)}]?\s*$/i
+function placed(command, start, unknown) {
+  let dir = start
+  return command.split(/&&|\|\||[;\n]/).map((text) => {
+    const found = MOVES.exec(text)
+    if (!found) return { text, dir }
+    const to = slashes(found[1] ?? found[2] ?? found[3])
+    dir = /[$`%*?~]|^-$/.test(to) || dir === null ? unknown(dir) : join(dir, to)
+    return { text: '', dir }
+  })
+}
+
 async function readOrNull($, path) {
   try { return await $.fs.read(path) } catch { return null }
 }
 
 // Everything a command starts: { group, entries }.
 // group is an always-ask group, 'unsure' (keeps asking, but isn't in a group), or null when nothing stands out.
+// moved is true when it starts in another folder than the project's.
 // entries maps each package.json script and file the command names to all the text behind it, or to null if that can't be read.
 export async function behind($, tool, input, cwd) {
   const own = sensitive(tool, input)
@@ -17,48 +49,79 @@ export async function behind($, tool, input, cwd) {
   if (tool !== 'Bash' && tool !== 'PowerShell') return { group: own, entries }
   let group = own
   const worse = (found) => { if (found && (!group || group === 'unsure')) group = found }
-  const follow = async (command, seen) => {
-    let text = ''
-    for (const name of runsScript(command)) {
-      const key = `script:${name}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      let scripts = {}
-      try { scripts = JSON.parse(await $.fs.read('package.json')).scripts ?? {} } catch { /* handled below */ }
-      if (!scripts[name]) { worse('unsure'); text += `\n${key} missing`; continue }
-      const parts = [`pre${name}`, name, `post${name}`].map((k) => String(scripts[k] ?? ''))
-      text += `\n${key} ${JSON.stringify(parts)}`
-      for (const part of parts.filter(Boolean)) {
-        worse(sensitive('Bash', { command: part }))
-        if (HIDES_MORE.test(part)) worse('unsure')
-        text += await follow(part, seen)
-      }
-    }
-    for (const file of runsFile(command)) {
-      const key = `file:${file}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      const body = await readOrNull($, file)
-      if (body === null || seen.size > MOST_FILES || body.length > MOST_TEXT) { worse('unsure'); text += `\n${key} unread`; continue }
-      const shell = /\.(sh|ps1)$/i.test(file)
-      // A saved script is held to its exact text. The project's own code changes all day, so for that
-      // only a new sign counts: it starts deleting, paying, publishing or running other programs.
-      const more = DOES_MORE.test(body)
-      text += shell || file.startsWith('scripts/') ? `\n${key}\n${body}` : `\n${key} ${more ? 'does more' : 'plain'}`
-      if (shell) {
-        // A shell script is a list of commands, so it's held to the same groups as a typed command.
-        const lines = body.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join('\n')
-        worse(sensitive('Bash', { command: lines }))
-        if (HIDES_MORE.test(lines) || SHELL_MORE.test(lines)) worse('unsure')
-        text += await follow(lines, seen)
-      } else if (more) worse('unsure')
-    }
+  // Claude may have stepped into another folder with an earlier cd, and that's where this one runs.
+  let stands
+  try { stands = slashes(await $.session.cwd()) } catch { /* then it's the project's own */ }
+  const root = slashes(cwd)
+  const start = stands || root
+  const moved = start.toLowerCase() !== root.toLowerCase()
+  const at = (dir, file) => (dir === start ? file : join(dir, file))
+  const read = (dir, file) => (dir === null ? null : readOrNull($, at(dir, file)))
+  const scriptsIn = async (dir) => {
+    try { return JSON.parse(await read(dir, 'package.json')) ?? {} } catch { return {} }
+  }
+  const body = async (part, seen, dir) => {
+    worse(sensitive('Bash', { command: part }))
+    if (HIDES_MORE.test(part)) worse('unsure')
+    return follow(part, seen, dir)
+  }
+  const script = async (name, seen, dir) => {
+    const key = `script:${name}`
+    if (seen.has(`${dir} ${key}`)) return ''
+    seen.add(`${dir} ${key}`)
+    const { scripts = {} } = await scriptsIn(dir)
+    if (!scripts[name]) { worse('unsure'); return `\n${key} missing` }
+    const parts = [`pre${name}`, name, `post${name}`].map((k) => String(scripts[k] ?? ''))
+    let text = `\n${key} ${JSON.stringify(parts)}`
+    for (const part of parts.filter(Boolean)) text += await body(part, seen, dir)
     return text
   }
-  const command = shorten(String(input?.command ?? '').replace(/\\/g, '/'), cwd)
-  for (const name of runsScript(command)) entries[`script:${name}`] = await follow(`npm run ${name}`, new Set())
-  for (const file of runsFile(command)) entries[`file:${file}`] = await follow(`node ${file}`, new Set())
-  return { group, entries }
+  const install = async (seen, dir) => {
+    if (seen.has(`${dir} install`)) return ''
+    seen.add(`${dir} install`)
+    const project = await scriptsIn(dir)
+    const parts = ALONG.map((k) => String(project.scripts?.[k] ?? ''))
+    let text = `\ninstall ${JSON.stringify([parts, LISTS.map((k) => project[k] ?? null)])}`
+    for (const part of parts.filter(Boolean)) text += await body(part, seen, dir)
+    return text
+  }
+  const started = async (file, seen, dir) => {
+    const key = `file:${file}`
+    if (seen.has(`${dir} ${key}`)) return ''
+    seen.add(`${dir} ${key}`)
+    const said = await read(dir, file)
+    if (said === null || seen.size > MOST_FILES || said.length > MOST_TEXT) { worse('unsure'); return `\n${key} unread` }
+    const shell = /\.(sh|ps1)$/i.test(file)
+    // A saved script is held to its exact text. The project's own code changes all day, so for that
+    // only a new sign counts: it starts deleting, paying, publishing or running other programs.
+    const more = DOES_MORE.test(said)
+    const text = shell || file.startsWith('scripts/') ? `\n${key}\n${said}` : `\n${key} ${more ? 'does more' : 'plain'}`
+    if (!shell) { if (more) worse('unsure'); return text }
+    // A shell script is a list of commands, so it's held to the same groups as a typed command.
+    const lines = said.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join('\n')
+    if (SHELL_MORE.test(lines)) worse('unsure')
+    return text + await body(lines, seen, dir)
+  }
+  const follow = async (command, seen, from) => {
+    let text = ''
+    // Inside a script, a folder that can't be told is most often the script's own.
+    const parts = placed(command, from, (dir) => dir)
+    for (const part of parts) for (const name of runsScript(part.text)) text += await script(name, seen, part.dir)
+    for (const part of parts) if (INSTALL.test(part.text)) text += await install(seen, part.dir)
+    for (const part of parts) for (const file of runsFile(part.text)) text += await started(file, seen, part.dir)
+    return text
+  }
+  const typed = String(input?.command ?? '')
+  const line = typed.replace(/\\/g, '/')
+  const add = (key, text) => { entries[key] = Object.hasOwn(entries, key) && entries[key] !== text ? `${entries[key]}${text}` : text }
+  for (const part of placed(line, start, () => null)) {
+    const command = shorten(part.text, cwd)
+    for (const name of runsScript(command)) add(`script:${name}`, await script(name, new Set(), part.dir))
+    if (INSTALL.test(command)) add('install', await install(new Set(), part.dir))
+    // A file named by its full path is the same one from any folder.
+    for (const file of runsFile(command)) add(`file:${file}`, await started(file, new Set(), line.toLowerCase().includes(`${root}/${file}`.toLowerCase()) ? root : part.dir))
+  }
+  return { group, entries, moved }
 }
 
 // Downloads, building a command out of text, and other ways to start a program that this can't follow.

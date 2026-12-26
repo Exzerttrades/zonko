@@ -1,7 +1,7 @@
 {
   "name": "zonko",
   "displayName": "Zonko",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "description": "Fewer pop-ups. Auto mode runs the routine work, and Zonko asks you about money and anything you didn't ask for. Or go cautious and he learns from your yeses.",
   "author": { "name": "Zonko" },
   "homepage": "https://zonko.company/",

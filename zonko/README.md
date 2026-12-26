@@ -4,7 +4,7 @@
 
 [zonko.company](https://zonko.company/) has a button that opens Claude with the install ready to send.
 
-Fewer pop-ups in Claude Code, and the ones that matter still reach you. Claude Code's Auto mode runs the routine work. Zonko checks what it runs against what you asked for, and stops it for money or for something you never asked for.
+Fewer pop-ups in Claude Code, and the ones that matter still reach you. Claude Code's Auto mode runs the routine work. Zonko checks what it runs against what you asked for, and stops it when he sees it spending money or doing something you never asked for.
 
 Rather be asked first? In cautious mode you approve something once, twice or three times (you choose), and then Claude stops asking about that same thing in that project.
 
@@ -41,7 +41,7 @@ It needs Claude Code 2.1.292 or later (`claude --version`) and runs on your comp
 | Type | What happens |
 | :- | :- |
 | `/zonko auto` | Says what the standard way does. `/zonko auto yes` turns it on |
-| `/zonko cautious` | Asks first. Money, passwords, publishing and deleting always ask |
+| `/zonko cautious` | Asks first. Money, passwords, publishing and deleting ask every time he spots them |
 | `/zonko once`, `twice` or `three` | Turns on learning, with that many approvals before it learns |
 | `/zonko daily` or `new` | Starting settings for someone who uses Claude Code most days, or is new to it |
 | `/zonko start` | Lists the routine work it found in this project. `/zonko start yes` stops Claude asking about it |
@@ -60,8 +60,8 @@ It needs Claude Code 2.1.292 or later (`claude --version`) and runs on your comp
 | :- | :- | :- |
 | Commands and file edits that fit what you asked for | Run. This can include deleting, publishing and reading passwords, when they're part of the job | Ask, until you've allowed the same thing often enough |
 | Something you didn't ask for | Asks, and says why | Asks |
-| Money | Always asks. This can't be switched off | Always asks |
-| Deleting, publishing, passwords and keys | Ask only if you turn those on in `/zonko` | Always ask |
+| Money | Asks whenever he spots it, even if you told Claude to buy. This can't be switched off, but he can miss an unusual command or service | The same |
+| Deleting, publishing, passwords and keys | Ask only if you turn those on in `/zonko` | Ask whenever he spots them |
 | What Auto mode blocks by itself | Stays blocked | Not applicable |
 
 To tell what you asked for, Zonko sends Claude Haiku your last six messages, a short piece of what Claude said before a brief one like "yes", the request, and the text of any script it runs. This goes through your own Claude account and counts toward your plan. Zonko saves none of what it sends. In cautious mode none of this happens.
@@ -93,7 +93,7 @@ The copies stay on your computer, in Zonko's saved data in your Claude folder. T
 
 ## Scripts
 
-Zonko reads what a command starts: the `package.json` script, the shell script, and whatever those start in turn. If any of it touches money, passwords and keys, publishing or deleting, or he can't tell, Claude keeps asking. If a `package.json` script, a shell script or anything in the `scripts` folder changes after you allowed it, Claude asks again, and the new version has to be learned like the first.
+Zonko reads what a command starts: the `package.json` script, the shell script, and whatever those start in turn. If any of it touches money, passwords and keys, publishing or deleting, or he can't tell, Claude keeps asking. If a `package.json` script, a shell script or anything in the `scripts` folder changes after you allowed it, Claude asks again, and the new version has to be learned like the first. A learned `npm install` is held to the project's install scripts and its list of packages in the same way.
 
 Your project's other code changes all the time, so a learned `node report.js` keeps running after an edit, unless the file starts to delete, pay, publish or run other programs. He doesn't look at other files that program loads.
 
@@ -109,7 +109,7 @@ They are preferences, not permissions. The plugin never answers a question for y
 
 ## What it never learns
 
-- Money, passwords and keys, publishing, and deleting. They're never learned. In cautious mode they ask every time, in Auto mode too.
+- Money, passwords and keys, publishing, and deleting. They're never learned. In cautious mode they ask every time he spots them, in Auto mode too.
 - An `npm run` command whose script does one of those. It reads the script to check, every time.
 - Files that run as commands, such as `package.json` or a `.bat` file, and any file that a learned command runs.
 - Any command outside a short list of everyday ones: running the project's own scripts, tests, builds, formatting, installing what the project already lists, and basic git. Installing something new, moving files or changing servers always asks.
@@ -122,6 +122,12 @@ These groups are recognised by how commands are normally written, so an unusual 
 
 1. Type `/zonko undo all`. Otherwise the rules it learned stay in your projects.
 2. Run `claude plugin uninstall zonko@zonko`, or double-click **Uninstall** from the Windows zip.
+
+## Update it
+
+Run `claude plugin marketplace update zonko`, then `claude plugin update zonko@zonko`, and start a new session. On Windows you can also download the zip again and double-click **Install**.
+
+**0.12.1** fixes safety gaps. If you use cautious mode, update. A learned `npm install` now asks again when the project's install scripts or packages change. Scripts are read from the folder they really run in. Switching to cautious in one chat now holds in chats that were already open. More kinds of password files are recognised. `/zonko undo all` leaves rules you made yourself alone.
 
 ## Read the code
 
