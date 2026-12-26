@@ -27,6 +27,15 @@
   // Clicking him presses whichever button is showing: Copy on a computer, Send it on a phone.
   $('#poke').addEventListener('click', () => [...$$('#bar button')].find((b) => b.offsetParent)?.click())
 
+  const tabs = [...$$('[role=tab]')]
+  const pick = (tab) => tabs.forEach((t) => { const on = t === tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; document.getElementById(t.getAttribute('aria-controls')).hidden = !on })
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => pick(t))
+    t.addEventListener('keydown', (e) => { const to = { ArrowRight: i + 1, ArrowLeft: i - 1 }[e.key]; if (to === undefined) return; const n = tabs[(to + tabs.length) % tabs.length]; pick(n); n.focus() })
+  })
+
+  $('[data-app]').addEventListener('click', () => pick($('#t2')))
+
   const { live, ticker, address } = cfg.coin
   if (live && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
     $('#coin').hidden = $('[data-coin]').hidden = false

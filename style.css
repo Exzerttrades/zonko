@@ -79,7 +79,10 @@ thead th{color:var(--soft);font-size:17px;padding-top:0}tbody th{font-weight:700
 /* setup */
 ol{counter-reset:n}
 ol>li{counter-increment:n;position:relative;padding:0 0 34px 60px}
-li .line{margin-top:18px}
+.tabs{display:flex;gap:4px;margin:18px 0 0;background:var(--deep);padding:5px;border-radius:14px;width:fit-content}
+.tabs button{background:none;padding:9px 16px 10px;border-radius:10px;color:var(--soft);font-weight:600;font-size:17px;white-space:nowrap}
+.tabs [aria-selected=true]{background:#2c3541;color:#fff}
+.pane{margin-top:16px}.pane p{margin-top:12px;font-size:17px;color:var(--soft);max-width:32em}
 ol>li::before{content:counter(n);position:absolute;left:0;top:-7px;font-weight:800;font-size:38px;letter-spacing:-.05em;line-height:1.1}
 li>p{margin-top:8px}
 .tail{grid-column:2;color:var(--soft)}

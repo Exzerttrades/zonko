@@ -37,7 +37,7 @@
     <div class="on-phone"><small>He installs on a computer.</small><strong>Send yourself the link.</strong></div>
     <button class="on-phone" data-send>Send it</button>
   </div>
-  <p class="under"><a href="#install">Then two quick steps</a></p>
+  <p class="under"><a href="#install" data-app>Using the Claude app?</a></p>
 </main>
 
 <section id="live">
@@ -63,10 +63,14 @@
   <h2>set him up</h2>
   <ol id="setup">
     <li>
-      <h3>Paste this into Claude Code in your terminal</h3>
-      <div class="line"><code data-install></code><button data-copy-install>Copy</button></div>
+      <h3>Install him</h3>
+      <div class="tabs" role="tablist" aria-label="Where you use Claude Code">
+        <button role="tab" id="t1" aria-controls="p1" aria-selected="true">Terminal</button><button role="tab" id="t2" aria-controls="p2" aria-selected="false" tabindex="-1">Claude app</button>
+      </div>
+      <div class="pane" role="tabpanel" id="p1" aria-labelledby="t1"><div class="line"><code data-install></code><button data-copy-install>Copy</button></div><p>Paste it into Claude Code.</p></div>
+      <div class="pane" role="tabpanel" id="p2" aria-labelledby="t2" hidden><a class="button on-computer" href="claude://code/new?q=Install%20the%20Zonko%20plugin%20for%20me%20by%20running%20this%20one%20command%3A%0A%0Aclaude%20plugin%20install%20zonko%20--marketplace%20https%3A%2F%2Fzonko.company%2Fmarketplace.json%0A%0AIf%20%22claude%22%20isn%27t%20found%2C%20run%20it%20with%20the%20Claude%20Code%20program%20you%27re%20already%20running%20in.%20The%20CLAUDE_PID%20environment%20variable%20holds%20its%20process%20id%2C%20so%20you%20can%20look%20up%20its%20path.%20Don%27t%20change%20anything%20else.%20When%20it%27s%20done%2C%20tell%20me%20to%20open%20a%20new%20chat.">Open in the Claude app</a><p class="on-phone">Open this page on your computer.</p><p>Press send, then allow the install. Claude may stop and ask you first. Tested on Windows 11, not on a Mac yet.</p></div>
     </li>
-    <li><h3>Start a new session, press Turn on</h3></li>
+    <li><h3>Start a new chat, press Turn on</h3></li>
     <li><h3>Switch Claude to Auto mode</h3></li>
   </ol>
 </section>
