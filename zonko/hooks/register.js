@@ -1,9 +1,14 @@
 import { ANSWERS, answersText } from './answers.js'
-import { canMove, character } from './character.js'
-import { fits, remember } from './check.js'
+import { canMove, character, linePicture } from './character.js'
+import { addDone, fits, remember } from './check.js'
 import { ALWAYS, clash, narrowRule } from './classify.js'
+import { BRIEF_AFTER, briefText, EXTRAS, fresh, helpedText, nextStep, OFFER, PING_AFTER, SAVERS, saw, TEXTS } from './extras.js'
 import { headStart, START } from './headstart.js'
+import { blind, edited, freshProof, ran, sendBack, unproven } from './proof.js'
+import { freshRider, label as said, off, ride, widthOf } from './rider.js'
 import { behind, installs } from './scripts.js'
+import { shorter, viewing } from './shorter.js'
+import { freshStuck, stuck, stuckText } from './stuck.js'
 import { before, copiesText, keep, nameOf, restore } from './undo.js'
 
 const PANE = 'zonko'
@@ -20,7 +25,7 @@ const LEARNING_MODES = ['default', 'acceptEdits']
 const MANY = 5 // pop-ups in one session before he offers to cut them
 
 let setup = null // { level, times, always: { money: true, ... }, start: { checks, docs }, answers: { small: true, ... }, own: [text] } once the person has pressed Start
-let draft = { level: null, times: null, check: false, start: { ...LEVELS.new.start }, answers: {}, own: [], always: Object.fromEntries(ALWAYS.map((a) => [a.id, true])) }
+let draft = { level: null, times: null, check: false, start: { ...LEVELS.new.start }, answers: {}, own: [], extras: {}, always: Object.fromEntries(ALWAYS.map((a) => [a.id, true])) }
 let learned = [] // [{ rules, label, cwd, texts }], texts being what each script or file said when it was allowed
 let here = '' // the project this session is in
 let begun = false // whether the person has written, after which the project is settled
@@ -35,6 +40,11 @@ let rest = null // the timer that takes him back to waiting
 const REST_AFTER = 6000
 let loose = false // whether he's out in the chat, which the desktop app has room for, instead of in the row above the message box
 let grounded = false // his part that runs in the chat failed, so he keeps to the row for the rest of this session
+let at = null // where he last sat out there, so he's still there when the app draws him anew
+let floats = false // the desktop app has room for him over the chat
+let sits = true // he can be drawn by a question the way he's drawn in the chat
+let tucked = false // whether he's down from the chat, to sit by the question
+let tucking = null
 let heard = 0 // the last moment he acted out in the chat
 let long = false // whether this turn has gone on long enough to be worth a trick at the end
 let turnTimer = null
@@ -43,7 +53,24 @@ const LONG_TURN = 60_000
 const TIRED_FOR = 180_000
 const TESTS = /^(?:cd [^&|;]+ && )?(?:(?:npm|pnpm|yarn|bun)(?: run)? test(?::[\w-]+)?|(?:npx |pnpm |yarn |bunx )?(?:vitest|jest|mocha|ava)|(?:python3? -m |uv run |poetry run )?pytest|(?:cargo|go|dotnet|deno|swift|mix|flutter|dart) test|(?:\.\/)?(?:gradlew|mvnw?|gradle) test|(?:bundle exec )?rspec)(?: [^|;&]*)?(?: 2>&1)?$/
 let asks = [] // what the person asked for lately, kept in memory only
+const odd = new Map() // tool_use_id -> why it isn't part of what was asked for, until it has run
+let extra = [] // what ran without being asked for, shown until the person has seen it
+let done = [] // the last few things that ran, kept in memory only
 let checked = { quiet: 0, asked: 0, blind: 0, last: [] } // this session: requests that ran, ones he brought to the person, ones he couldn't check
+let log = fresh() // what happened since the person last wrote, in memory only
+let tip = null // { text, kind, label } above the message box: the summary, and the next step if there is one
+let pingTimer = null
+let proof = freshProof() // what really ran this session, to hold a "done" against
+let seen = freshStuck() // which errors came back since the person last wrote
+let helped = { left: 0, stuck: 0, sent: 0 } // this session: characters cut, times he stepped in, times he sent Claude back
+let holding = null // { id, text } while a question he raised is open: the app's own pop-up doesn't say why
+const whys = [] // { id, tool, what, text } for what he stopped, until the person is asked
+let better = false // whether the one offer of those three is showing
+let cuts = 0
+const rider = freshRider() // which command's line he's in, and what he does there
+const rows = new Map() // tool_use_id -> whether its line is on screen, for the lines the app has drawn
+let saved = { rules: [], at: 0 } // the rules saved last, which Claude Code reads about a second later
+const READ_AFTER = 1500
 let popups = 0 // how often the person was asked this session
 let fewer = null // on the way to Auto: 'offer', then 'explain', then 'switch' while it's still to be picked
 let careful = false // whether the first row is asking how many yeses, for someone who picked Cautious
@@ -61,12 +88,71 @@ const countKey = (cwd, rule) => `count:${cwd}|${rule}`
 function react($, next) {
   mood = next
   play += 1
+  // Out in the chat he climbs down first. If that takes too long he's put by the question anyway.
+  tucking?.cancel()
+  tucked = next === 'alert' && !loose
+  if (next === 'alert' && loose) tucking = $.clock.after(1600, () => { tucked = true; $.ui.invalidate('ui.render') })
   rest?.cancel()
   rest = $.clock.after(REST_AFTER, () => {
+    if (holding) return
     mood = 'waiting'
     $.ui.invalidate('ui.render')
   })
   $.ui.invalidate('ui.render')
+}
+
+// He stopped this one, so he stays by the question and says why until it's answered.
+function stopped($, e, text) {
+  whys.push({ id: e.tool_use_id, tool: e.tool, what: target(e.input), text })
+  if (whys.length > 20) whys.shift()
+  react($, 'alert')
+}
+function hold($, tool, input) {
+  const i = whys.findIndex((w) => w.tool === tool && w.what === target(input))
+  if (i < 0) return
+  ;[holding] = whys.splice(i, 1)
+  try { $.ui.notice(holding.id, `Zonko stopped this one: ${holding.text}`) } catch { /* not every app has room for it */ }
+  goInto($, holding.id, 'stop')
+  at = null // out in the chat he's gone while a question is open, so he sits by it, and climbs up again after
+  if (!visible() || !(floats || rows.get(holding.id))) $.ui.log(`Zonko stopped this one: ${holding.text}`)
+  react($, 'alert')
+}
+const SEAT = { columns: 15, rows: 6 } // his place beside a question, in the cells roamer.js counts in
+function letGo($, id) {
+  const at = whys.findIndex((w) => w.id === id)
+  if (at >= 0) whys.splice(at, 1)
+  if (!holding || (id && holding.id !== id)) return
+  holding = null
+  rest?.cancel()
+  rest = $.clock.after(REST_AFTER, () => { mood = 'waiting'; $.ui.invalidate('ui.render') })
+  $.ui.invalidate('ui.render')
+}
+
+// Into the line of a command that's running. The desktop app shows one line for whatever is running, and roamer.js finds it.
+// Elsewhere the command's own row is drawn with him in it.
+const riding = ($) => ({ after: (ms, f) => $.clock.after(ms, f), redraw: () => $.ui.invalidate('ui.render') })
+const visible = () => Boolean(setup && !setup.hidden)
+function goInto($, id, state) {
+  if (!visible() || setup.stay || !(floats || rows.get(id))) return
+  // The question is answered and Claude goes on, so he does too.
+  if (state === 'in' && mood === 'alert' && !holding) { rest?.cancel(); tucking?.cancel(); mood = 'waiting'; tucked = false }
+  ride(rider, id, state, riding($))
+}
+
+// The line of a tool call. He's drawn into it: the goo goes under the words, and he sticks out of the end.
+async function inLine($, e, line, id, input) {
+  const { Box, Text, Svg } = $.ui.resolve(e)
+  if (e.surface === 'desktop' || !Svg || !visible() || rider.id !== id || !rider.state) return line
+  const picture = await linePicture($, e, rider.state, widthOf(input, (e.viewport?.columns ?? 100) * 7 - 70), rider.play)
+  if (!picture) return line
+  return Box({
+    flexDirection: 'column',
+    children: [
+      Box({ position: 'absolute', left: -1, top: -3.4, children: [picture] }),
+      Box({ position: 'relative', children: [line] }),
+      ...(rider.state === 'stop' && holding ? [Text({ wrap: 'wrap', color: 'yellow', children: [`Zonko stopped this one: ${holding.text}`] })] : []),
+    ],
+  })
 }
 
 // Something went well: he does a trick, unless he just did one.
@@ -100,7 +186,8 @@ async function editRules($, cwd, change) {
   const result = { ...settings, permissions }
   if (!Object.keys(permissions).length) delete result.permissions
   await $.fs.write(path, `${JSON.stringify(result, null, 2)}\n`)
-  return next.filter((r) => !allow.includes(r))
+  saved = { rules: next.filter((r) => !allow.includes(r)), at: Date.now() }
+  return saved.rules
 }
 
 // True when a learned command starts a script or file whose text isn't what the person allowed.
@@ -115,7 +202,7 @@ async function loadLearned($) {
 // Up to 0.8, an item held only the package.json lines it was allowed with. Give it the full text if those lines still match.
 async function bringUpToDate($) {
   await loadLearned($)
-  // Up to 0.12.0 "npm install" was learned without looking at the scripts that run along with it. It asks again once.
+  // Up to 0.14 "npm install" was learned without looking at the scripts that run along with it. It asks again once.
   if (learned.some((l) => l.cwd === here && l.texts?.install === undefined && rulesOf(l).some(installs))) {
     learned = learned.map((l) => (l.cwd === here && l.texts?.install === undefined && rulesOf(l).some(installs) ? { ...l, texts: { ...l.texts, install: 'never read' } } : l))
     await $.store.set('learned', learned)
@@ -300,6 +387,7 @@ async function start($, choice) {
   draft = structuredClone(choice)
   await $.store.set('setup', setup)
   read = JSON.stringify(setup)
+  if (fewer === 'quieter' && (setup.tells || !setup.check)) fewer = null
   await makeOffer($)
   $.ui.invalidate('ui.render')
 }
@@ -307,11 +395,14 @@ async function start($, choice) {
 // Two ways to run. In the standard one Auto mode does the routine work and only money always asks.
 // In the cautious one he learns from your yeses, and every always-ask group is on.
 const always = (all) => Object.fromEntries(ALWAYS.map((a) => [a.id, all || a.id === 'money']))
-const STANDARD = () => ({ check: true, always: always(false) })
-const CAUTIOUS = () => ({ check: false, always: always(true) })
+// tells: something they didn't ask for runs, and they're told after. Before 0.13 it popped up first, and people who chose that keep it until they press.
+const STANDARD = () => ({ check: true, tells: true, always: always(false) })
+const CAUTIOUS = () => ({ check: false, tells: false, always: always(true) })
 
 // Said before the press that turns it on, never after.
-const DISCLOSE = "In Auto mode Claude runs commands and edits files without asking, and that can include deleting and publishing. I'll stop it for money, and for things you didn't ask for. To tell, Claude Haiku reads your last few messages, on your own Claude plan. It can miss things."
+const DISCLOSE = "In Auto mode Claude runs commands and edits files without asking, and that can include deleting and publishing. I'll stop it when I see it about to spend money. If a command does something else you didn't ask for, it still runs and I tell you after. I don't check reading files or edits in your project. A sent message can't be taken back. To tell, Claude Haiku reads your last few messages and the scripts Claude runs, on your own Claude plan. It can miss things."
+const ASKS_FIRST = "Auto mode does the routine work. I stop it for money and for things you didn't ask for. To tell, Claude Haiku reads your last few messages and the scripts Claude runs, on your own Claude plan. It can miss things."
+const CHANGE = "New: I can stop Claude only for money. Things you didn't ask for would then run, even deleting or sending, and I'd tell you after. A sent message can't be taken back."
 const SWITCH = 'Last step: under the message box, click Manual and pick Auto.'
 
 // Only the person can pick Auto mode, so he says where it is.
@@ -319,6 +410,15 @@ async function goStandard($) {
   await freshen($)
   await start($, { ...draft, times: draft.times ?? 2, ...STANDARD() })
   fewer = 'switch'
+  $.ui.invalidate('ui.render')
+}
+
+// For someone who updated from a version that asked first.
+async function goQuieter($, yes) {
+  fewer = null
+  await $.store.set('tells', yes ? 'yes' : 'no')
+  await freshen($)
+  if (yes && setup) await start($, { ...setup, tells: true })
   $.ui.invalidate('ui.render')
 }
 
@@ -335,6 +435,7 @@ const checkText = () => {
 
 async function begin($, choice) {
   await start($, choice)
+  if (setup.check) { $.ui.toast('Saved. Auto mode does the routine work, and I stop it for money.', { timeoutMs: 9000 }); return }
   $.ui.toast(`On. After you allow the same thing ${often(setup.times)}, Claude stops asking about it. I learn in Manual and Accept edits mode.`, { timeoutMs: 9000 })
 }
 
@@ -349,7 +450,7 @@ const listText = () => (learned.length
 const statusText = () => {
   if (!setup) return 'Zonko is off. For few pop-ups, type /zonko auto. To be asked first and have me learn from your yeses, type /zonko once, /zonko twice or /zonko three.'
   const groups = ALWAYS.filter((a) => a.id === 'money' || setup.always[a.id]).map((a) => a.title.toLowerCase())
-  return `On. Claude stops asking after you allow the same thing ${often(setup.times)}. Answer with a one-time Yes, not “Always allow”. ${groups.length ? `Always asks about: ${groups.join(', ')}.` : 'No always-ask groups are ticked. They are still never learned.'}${offer ? `\nFor a head start in this project, ${offer.map((i) => i.label).join(', and ')}, type /zonko start.` : ''}\n${listText()}${setup.check ? `\n${checkText()}` : ''}`
+  return `${setup.check ? `On. Auto mode does the routine work. ${setup.tells ? "I stop it for money, and tell you after if it did something you didn't ask for." : "I stop it for money and for things you didn't ask for."} In Manual, Claude stops asking after you allow the same thing ${often(setup.times)}.` : `On. Claude stops asking after you allow the same thing ${often(setup.times)}. Answer with a one-time Yes, not “Always allow”.`} ${groups.length ? `Always asks about: ${groups.join(', ')}.` : 'No always-ask groups are ticked. They are still never learned.'}${offer ? `\nFor a head start in this project, ${offer.map((i) => i.label).join(', and ')}, type /zonko start.` : ''}\n${listText()}${setup.check ? `\n${checkText()}` : ''}${helpedText(helped) ? `\nThis session I ${helpedText(helped)}.` : ''}`
 }
 
 // The same controls by typing, for a phone or any place that doesn't draw the panel.
@@ -390,6 +491,12 @@ async function typed($, words, args) {
     await start($, { ...draft, times: draft.times ?? 2, ...CAUTIOUS() })
     return `Cautious. ${ALWAYS.map((a) => a.title).join(', ')} always ask. If the label under the message box says Auto, click it and pick Manual to be asked about the rest too.`
   }
+  if (word === 'extras') {
+    if (!setup) return statusText()
+    const list = EXTRAS.filter((a) => a.id === which || which === 'on' || which === 'off')
+    if (list.length) await start($, { ...setup, extras: { ...setup.extras, ...Object.fromEntries(list.map((a) => [a.id, which === 'on' || (which !== 'off' && !has(a.id))])) } })
+    return `${EXTRAS.map((a) => `${has(a.id) ? '[x]' : '[ ]'} ${a.id}: ${a.title}, ${a.text}`).join('\n')}\nSwitch one with its name, like /zonko extras next, or all with /zonko extras on or off.`
+  }
   if (word === 'show') {
     show($)
     return 'Zonko is showing what he does.'
@@ -404,14 +511,19 @@ async function typed($, words, args) {
     return word === 'stay' ? 'Zonko stays by the message box. Let him loose again with /zonko roam.' : 'Zonko is free to roam the chat. This works in the desktop app.'
   }
   if (word === 'off') {
+    const auto = setup?.check
     setup = null
     news = null
     offer = null
     fewer = null
+    tip = null
+    better = false
+    extra = []
+    answered()
     await $.store.delete('setup')
     read = 'null'
     $.ui.invalidate('ui.render')
-    return `Off. I won't learn anything new.${learned.length ? ' What I already learned still applies. Take it all back with /zonko undo all.' : ''}`
+    return `Off. I no longer check, ask or learn anything.${auto ? ' Auto mode is still on: to be asked again, click Auto under the message box and pick Manual.' : ''}${learned.length ? ' What I already learned still applies. Take it all back with /zonko undo all.' : ''}`
   }
   if (word === 'undo') {
     const items = which === 'all' ? [...learned] : [learned[Number(which) - 1]].filter(Boolean)
@@ -420,7 +532,80 @@ async function typed($, words, args) {
     for (const item of items) if (await undo($, item)) done += 1
     return `Took back ${done} of ${items.length}.`
   }
-  return 'Try /zonko once, twice, three, new, daily, start, answer, list, auto, cautious, show, trick, stay, roam, undo 1, undo all, restore or off.'
+  return 'Try /zonko once, twice, three, new, daily, start, answer, list, auto, cautious, show, trick, stay, roam, undo 1, undo all, restore, extras or off.'
+}
+
+const has = (id) => Boolean(setup?.extras?.[id])
+
+// Sent when the person presses a button, so it's their word.
+async function tell($, kind) {
+  const answering = tip?.answer ?? ''
+  tip = null
+  $.ui.invalidate('ui.render')
+  asks = remember(asks, TEXTS[kind], answering)
+  await $.prompt.submit({ text: TEXTS[kind], ...(kind === 'loop' && { wait: false }) })
+}
+
+async function hasTests($) {
+  try { const { test } = JSON.parse(await $.fs.read('package.json')).scripts ?? {}; return Boolean(test) && !/no test specified/.test(test) } catch { return false }
+}
+
+// Something is waiting for the person. If it still is in a minute, their own notifications say so.
+function pingLater($, text) {
+  pingTimer?.cancel()
+  pingTimer = has('ping') ? $.clock.after(PING_AFTER, () => { pingTimer = null; $.ui.notify(text, { title: 'Zonko', key: 'waiting' }).catch(() => {}) }) : null
+}
+const answered = () => { pingTimer?.cancel(); pingTimer = null }
+
+const SHELLS = ['Bash', 'PowerShell']
+const OUTSIDE = /^mcp__.*(?:run|exec|test|build|browser|shell|command|terminal|navigate|click|preview|script)|^(?:Skill|Workflow)$/i
+
+// What the three savers do with one finished call. Whatever goes wrong here, Claude gets the result as it was.
+async function save($, e, result) {
+  if (!setup || result.deny) return result
+  const worked = !result.isError
+  const command = SHELLS.includes(e.tool) ? String(e.command ?? '') : ''
+  if (['Edit', 'Write', 'NotebookEdit'].includes(e.tool)) { if (worked) edited(proof, String(e.file_path ?? e.notebook_path ?? '')) }
+  else if (command) ran(proof, command, result.text, worked, Boolean(e.run_in_background || result.result?.backgroundTaskId))
+  else if (OUTSIDE.test(e.tool)) blind(proof)
+
+  if (has('stuck') && !/doesn't want to (?:proceed|take)|interrupted by user/i.test(result.text ?? '')) {
+    const n = stuck(seen, e.agentId ?? '', { tool: e.tool, what: String(target(e)), text: result.text, worked })
+    if (n) {
+      helped.stuck += 1
+      react($, 'notice')
+      return { ...result, context: [...(result.context ?? []), stuckText(n)] }
+    }
+  }
+
+  const { result: out } = result
+  if (!has('shorter') || !worked || !command || viewing(command) || typeof out?.stdout !== 'string' || out.isImage || out.interrupted || out.persistedOutputPath || out.backgroundTaskId) return result
+  const cut = shorter(out.stdout)
+  if (!cut) return result
+  // Nothing goes unless Claude can still get at all of it.
+  const { scratchpadDir } = await $.session.info()
+  if (!scratchpadDir) return result
+  const path = `${scratchpadDir.replace(/[\\/]$/, '')}/zonko-full-output-${Date.now()}-${++cuts}.txt`
+  await $.fs.write(path, out.stdout)
+  helped.left += cut.left
+  return { result: { ...out, stdout: `${cut.text}\n[Zonko, a plugin the user turned on, left out repeats and progress lines only. All of it: ${path}]` }, ...(result.context && { context: result.context }) }
+}
+
+async function answerBetter($, yes) {
+  better = false
+  await $.store.set('better', yes ? 'yes' : 'no')
+  await freshen($)
+  if (yes && setup) await start($, { ...setup, extras: { ...setup.extras, ...Object.fromEntries(SAVERS.map((id) => [id, true])) } })
+  $.ui.invalidate('ui.render')
+}
+
+async function afterTurn($, e) {
+  if (!SAVERS.some(has) && !(await $.store.get('better'))) better = true
+  const step = has('next') ? nextStep(log, await hasTests($), e.answer) : null
+  const text = has('brief') && e.durationMs >= BRIEF_AFTER ? briefText(log, e.durationMs) : ''
+  if (step || text) tip = { text: [text, step?.text].filter(Boolean).join(' '), kind: step?.kind, label: step?.label, answer: step?.kind === 'on' ? e.answer : '' }
+  if (e.durationMs >= BRIEF_AFTER) pingLater($, `Claude is done. ${briefText(log, e.durationMs)}`)
+  $.ui.invalidate('ui.render')
 }
 
 const openPane = async ($) => { await freshen($); return $.ui.open({ id: PANE, title: 'Zonko', focus: true, closeOnEscape: true, rows: 30 }) }
@@ -438,13 +623,28 @@ export function register(on) {
     grounded = false
     long = false
     asks = []
+    done = []
+    odd.clear()
+    extra = []
     checked = { quiet: 0, asked: 0, blind: 0, last: [] }
     popups = 0
     uncopied = false
+    log = fresh()
+    proof = freshProof()
+    seen = freshStuck()
+    helped = { left: 0, stuck: 0, sent: 0 }
+    better = false
+    holding = null
+    whys.length = 0
+    off(rider)
+    rows.clear()
+    tip = null
+    answered()
     fewer = null
     careful = false
     await bringUpToDate($)
     await dropRemoved($, here)
+    if (setup?.check && !setup.tells && !(await $.store.get('tells'))) fewer = 'quieter'
     await makeOffer($)
     await $.command.register({ name: 'zonko', description: 'See what Claude no longer asks about, undo it, or change the setup', immediate: true })
     return next(e)
@@ -471,6 +671,14 @@ export function register(on) {
     if (!begun || PEOPLE.includes(e.origin?.kind)) await settle($)
     begun = true
     await freshen($)
+    if (PEOPLE.includes(e.origin?.kind)) {
+      answered()
+      tip = null
+      log = { ...fresh(), dirty: log.dirty, tests: log.tests }
+      seen = freshStuck()
+      proof.sent = 0
+      letGo($)
+    }
     if (setup?.check && PEOPLE.includes(e.origin?.kind) && !e.command && !e.isMeta) {
       const before = await $.session.messages({ last: 6 }).catch(() => [])
       const answering = Array.isArray(before) ? before.filter((m) => m.role === 'assistant' && m.text).at(-1)?.text : ''
@@ -486,31 +694,38 @@ export function register(on) {
 
   // Claude Code decides first. The always-ask groups can only be made stricter here, never looser.
   on('tool.check', async ($, e, next) => {
+    // A request that comes right behind the yes that taught it would be asked once more. Give Claude Code time to read the new rule.
+    const left = saved.at + READ_AFTER - Date.now()
+    if (left > 0 && saved.rules.includes(narrowRule(e.tool, e.input, here)?.rule)) await new Promise((done) => $.clock.after(left, done))
     const [verdict] = await Promise.all([next(e), freshen($)])
-    const { group, entries, moved } = await behind($, e.tool, e.input, here)
+    const { group, entries, texts, where, moved } = await behind($, e.tool, e.input, here)
     // Learned rules outlive turning this off, so their check does too.
     const changed = verdict.decision === 'allow' && changedSince(entries)
     if (!setup) return changed ? CHANGED : verdict
-    if (e.tool_use_id) calls.set(e.tool_use_id, { tool: e.tool, input: e.input, group, entries, moved, agentId: e.agentId, asked: false })
+    if (e.tool_use_id) calls.set(e.tool_use_id, { tool: e.tool, input: e.input, group, entries, texts, moved, agentId: e.agentId, asked: false })
+    // He goes in for what he looks at: not for reading and listing, which are over at once.
+    if (!e.isReadOnly && e.tool_use_id) goInto($, e.tool_use_id, 'in')
     // Looking at release notes isn't releasing. Reading a password file still counts.
     const harmless = e.isReadOnly && group !== 'secrets'
     // Money can't be switched off.
     if (!(group === 'money' || setup.always[group]) || harmless || verdict.decision === 'deny') return changed ? CHANGED : verdict
-    react($, 'alert')
+    const why = `${group === 'money' ? `${where ? `${where.split(/[\\/]/).pop()} looks like it spends money` : 'this looks like it spends money'}, so I always ask` : 'you chose to always be asked'}`
+    stopped($, e, group === 'money' ? `${why}.` : `${ALWAYS.find((a) => a.id === group).title}: ${why}.`)
     // An ask from here goes to the person even in Auto mode, where Claude Code would otherwise settle its own asks.
-    return { decision: 'ask', reason: `${ALWAYS.find((a) => a.id === group).title}: ${group === 'money' ? 'I always ask' : 'you chose to always be asked'}` }
+    return { decision: 'ask', reason: `${ALWAYS.find((a) => a.id === group).title}: ${why}` }
   }).catch(async ($, e, next) => {
     const verdict = await next(e)
     return setup && verdict.decision === 'allow' ? { decision: 'ask', reason: "Zonko couldn't check this one" } : verdict
   })
 
   // Auto mode is about to decide on a request. Both look at the same time, so it takes no longer than the slower one.
-  // What Auto mode refuses stays refused. What it allows runs, unless it isn't part of what the person asked for.
+  // What Auto mode refuses stays refused. What it allows runs, unless it spends money. Anything else that isn't part
+  // of what the person asked for is told to them once it has run.
   on('tool.judge', async ($, e, next) => {
     if (!setup?.check) return next(e)
-    fewer = null
-    const { entries } = calls.get(e.tool_use_id) ?? await behind($, e.tool, e.input, here)
-    const [verdict, found] = await Promise.all([next(e), fits($, asks, e.tool, e.input, entries)])
+    if (fewer !== 'quieter') fewer = null
+    const { texts } = calls.get(e.tool_use_id) ?? await behind($, e.tool, e.input, here)
+    const [verdict, found] = await Promise.all([next(e), fits($, asks, e.tool, e.input, texts, done)])
     if (verdict.decision !== 'allow') return verdict
     if (!found) {
       // Auto mode's own check still stands, but the person should know that this one is missing.
@@ -520,16 +735,28 @@ export function register(on) {
     }
     const { money } = found
     if (found.belongs && !money) { checked.quiet += 1; return verdict }
-    checked.asked += 1
-    const why = money ? 'This looks like it spends money' : `You didn't ask for this${found.why ? `: ${found.why}` : ''}`
-    checked.last = [...checked.last, why].slice(-5)
-    react($, 'alert')
-    return { decision: 'ask', reason: `Zonko: ${why}` }
+    if (money) {
+      checked.asked += 1
+      checked.last = [...checked.last, 'Asked you: it looked like it spends money'].slice(-5)
+      stopped($, e, 'this looks like it spends money.')
+      return { decision: 'ask', reason: 'Zonko: this looks like it spends money' }
+    }
+    const why = found.why || 'something outside what you asked for'
+    if (!setup.tells) {
+      checked.asked += 1
+      checked.last = [...checked.last, `Asked you: you didn't ask for this: ${why}`].slice(-5)
+      stopped($, e, `you didn't ask for this: ${why}.`)
+      return { decision: 'ask', reason: `Zonko: You didn't ask for this: ${why}` }
+    }
+    checked.quiet += 1
+    odd.set(e.tool_use_id, why)
+    return verdict
   }).catch(($, e, next) => next(e))
 
   // Fires only when a person is about to be asked. Never answers for them.
   on('classic.PermissionRequest', async ($, e, next) => {
     const answer = await next(e)
+    if (setup && !answer?.decision) { hold($, e.tool_name, e.tool_input); log.asked += 1; pingLater($, 'Claude is waiting for your answer.') }
     if (setup && !setup.check && LEARNING_MODES.includes(e.permission_mode) && !answer?.decision) {
       popups += 1
       if (popups === MANY && !(await $.store.get('fewer'))) { fewer = 'offer'; $.ui.invalidate('ui.render') }
@@ -545,9 +772,26 @@ export function register(on) {
     const copy = setup ? await before($, e.tool, e) : null
     let result
     try { result = await next(e) } catch (error) { calls.delete(e.tool_use_id); throw error }
+    letGo($, e.tool_use_id)
+    if (rider.id === e.tool_use_id || rider.next?.id === e.tool_use_id) goInto($, e.tool_use_id, result.deny || result.isError ? 'out' : 'ok')
     const call = calls.get(e.tool_use_id)
     calls.delete(e.tool_use_id)
+    answered()
     const worked = !result.deny && !result.isError
+    if (setup && call) saw(log, { tool: call.tool, what: String(target(call.input)), worked, isTest: ['Bash', 'PowerShell'].includes(call.tool) && TESTS.test(String(call.input.command ?? '').trim()) })
+    if (has('next') && log.fails.n >= 3 && tip?.kind !== 'loop') { tip = nextStep(log, false); react($, 'alert') }
+    if (odd.has(e.tool_use_id)) {
+      log.odd += 1
+      const why = odd.get(e.tool_use_id)
+      odd.delete(e.tool_use_id)
+      // Said once it has really run, and only then.
+      if (setup?.check && !result.deny) {
+        extra = [...extra, `${why}.${worked ? '' : " It didn't finish, but part of it may have run."}`].slice(-3)
+        checked.last = [...checked.last, `${worked ? 'Ran' : 'Started'}, though you didn't ask for it: ${why}`].slice(-5)
+        react($, 'notice')
+      }
+    }
+    if (setup?.check && worked && call) done = addDone(done, call.tool, target(call.input))
     // A copy that can't be kept never gets in the way of the edit, but the person should know once.
     if (copy && worked) {
       const no = copy.no ?? await keep($, copy, here).then(() => null, () => 'saving it failed')
@@ -563,8 +807,21 @@ export function register(on) {
       if (found) await approved($, found, here, call.entries)
     }
     if (mood === 'waiting' && worked && call && !e.agentId && ['Bash', 'PowerShell'].includes(call.tool) && !call.input.run_in_background && TESTS.test((call.input.command ?? '').trim())) celebrate($, 'tests')
-    return result
+    return save($, e, result).catch(() => result)
   })
+
+  // Claude is about to stop. If it says something passed and the list says otherwise, it goes back to look, once for each message.
+  on('classic.Stop', async ($, e, next) => {
+    const answer = await next(e)
+    if (!has('proof') || proof.sent || answer?.block || e.stop_hook_active || e.background_tasks?.length) return answer
+    const found = unproven(proof, e.last_assistant_message)
+    if (!found) return answer
+    proof.sent = 1
+    helped.sent += 1
+    react($, 'notice')
+    $.ui.toast(`Claude said it passed, but ${found.fact}. I sent it back to check.`, { timeoutMs: 9000 })
+    return { ...answer, block: sendBack(found) }
+  }).catch(($, e, next) => next(e))
 
   on('turn.start', async ($, e, next) => {
     if (!e.agentId) {
@@ -580,9 +837,12 @@ export function register(on) {
     if (!e.agentId) {
       // Whatever was stopped halfway never comes back, and mustn't be taken for a later request with the same words.
       for (const [id, call] of calls) if (!call.agentId) calls.delete(id)
+      letGo($)
+      if (['in', 'stop'].includes(rider.state)) { off(rider); $.ui.invalidate('ui.render') }
       turnTimer?.cancel()
       if (long && e.reason === 'answer') celebrate($, 'cheer')
       long = false
+      if (setup && e.reason === 'answer') await afterTurn($, e)
     }
     return result
   })
@@ -594,17 +854,22 @@ export function register(on) {
     const { floatRows, floatColumns, maxColumns } = e.props
     const wide = floatColumns - maxColumns
     const room = e.surface === 'desktop' && wide >= 40 && floatRows >= 10
-    if (!setup || setup.hidden || grounded || !room || mood === 'alert') {
+    floats = room && !grounded
+    if (!setup || setup.hidden || !floats || (mood === 'alert' && tucked && !rider.state)) {
+      at = null
       if (loose) { loose = false; $.ui.invalidate('ui.render') }
       return next(e)
     }
+    // floatRows can come from before the chat was laid out, and was 14 in a tall window once. So he asks for the whole window:
+    // roamer.js is told where the app cuts him off, and keeps below that.
+    const height = Math.max(floatRows, Math.floor(e.viewport?.rows ?? 0))
     const { Box, Client } = $.ui.resolve(e)
-    const props = { n: play, seen: heard, kind: mood === 'waiting' ? null : mood, working: e.props.isWorking, roam: !setup.stay, margin: maxColumns }
+    const props = { n: play, seen: heard, kind: ['waiting', 'alert'].includes(mood) ? null : mood, tuck: Boolean(holding) || (mood === 'alert' && !rider.state), line: ['in', 'ok', 'out'].includes(rider.state) ? { state: rider.state, play: rider.play, words: said(calls.get(rider.id)?.input).split('\n')[0].slice(0, 140) } : null, at, working: e.props.isWorking, roam: !setup.stay, margin: maxColumns }
     return Box({
       width: 0,
       children: [Box({
-        position: 'absolute', anchor: 'above', right: 0, width: wide, height: floatRows,
-        children: [Client({ key: 'loose', module: './roamer.js', props, width: wide, height: floatRows })],
+        position: 'absolute', anchor: 'above', right: 0, width: wide, height,
+        children: [Client({ key: 'loose', module: './roamer.js', props, width: wide, height })],
       })],
     })
   })
@@ -612,12 +877,27 @@ export function register(on) {
   on('ui.message', async ($, e, next) => {
     if (e.element === 'loose') {
       if (typeof e.data?.heard === 'number') heard = e.data.heard
+      if (Number.isFinite(e.data?.at?.x) && Number.isFinite(e.data.at.up)) at = { x: e.data.at.x, up: e.data.at.up }
+      if (e.data?.gone && mood === 'alert' && !tucked) { tucked = true; $.ui.invalidate('ui.render') }
       if (e.data?.ready && !loose) { loose = true; $.ui.invalidate('ui.render') }
     }
     return next(e)
   })
 
+  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
+    const { tool_use_id: id, input, onScreen } = e.props
+    rows.set(id, onScreen !== null)
+    if (rows.size > 200) rows.delete(rows.keys().next().value)
+    return inLine($, e, await next(e), id, input)
+  })
+  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
+    for (const call of e.props.calls) if (call.tool_use_id) rows.set(call.tool_use_id, e.props.onScreen !== null)
+    const line = await next(e)
+    return e.props.calls.some((c) => c.tool_use_id === rider.id) ? inLine($, e, line, rider.id, null) : line
+  })
+
   on('ui.fault', async ($, e, next) => {
+    if (e.element === 'sit') { sits = false; $.ui.invalidate('ui.render') }
     if (e.element === 'loose') {
       grounded = true
       loose = false
@@ -629,18 +909,32 @@ export function register(on) {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const below = await next(e)
-    const quiet = setup && !news && !offer && !fewer
-    const away = loose && e.surface === 'desktop'
+    const quiet = setup && !holding && !news && !offer && !fewer && !extra.length && !tip && !better
+    // Wherever he is in a command's line, he isn't here as well.
+    const away = !(holding && e.surface === 'desktop') && ((loose && e.surface === 'desktop') || Boolean(rider.state))
     if (quiet && (away || setup.hidden || e.props.hasSurvey || !canMove($, e))) return below
     const { Box, Text, Button } = $.ui.resolve(e)
     const row = quiet
       ? []
+      : setup && holding
+      ? [Text({ wrap: 'wrap', color: 'yellow', children: [`I stopped this one: ${holding.text}`] })]
+      : setup && !news && extra.length
+      ? [
+          Text({ wrap: 'wrap', children: [`Claude just did something you didn't ask for: ${extra.join(' And: ')}`] }),
+          Button({ key: 'extra-ok', label: 'OK', onPress: () => { extra = []; $.ui.invalidate('ui.render') } }),
+        ]
       : setup && !news && fewer
       ? fewer === 'offer'
         ? [
             Text({ children: [`That's ${popups} pop-ups. Want fewer?`] }),
             Button({ key: 'fewer-yes', variant: 'primary', label: 'Yes', onPress: () => { fewer = 'explain'; $.ui.invalidate('ui.render') } }),
             Button({ key: 'fewer-no', label: 'No thanks', onPress: () => stopOffering($) }),
+          ]
+        : fewer === 'quieter'
+        ? [
+            Text({ wrap: 'wrap', children: [CHANGE] }),
+            Button({ key: 'quieter-yes', label: 'Only stop for money', onPress: () => goQuieter($, true) }),
+            Button({ key: 'quieter-no', variant: 'primary', label: 'Keep asking me first', onPress: () => goQuieter($, false) }),
           ]
         : fewer === 'explain'
         ? [
@@ -652,6 +946,18 @@ export function register(on) {
             Text({ children: [SWITCH] }),
             Button({ key: 'fewer-ok', label: 'OK', onPress: () => { fewer = null; $.ui.invalidate('ui.render') } }),
           ]
+      : setup && !news && tip
+      ? [
+          Text({ wrap: 'wrap', children: [tip.text] }),
+          ...(tip.kind ? [Button({ key: 'tip-go', variant: 'primary', label: tip.label, onPress: () => tell($, tip.kind) })] : []),
+          Button({ key: 'tip-ok', label: tip.kind ? 'Not now' : 'OK', onPress: () => { tip = null; $.ui.invalidate('ui.render') } }),
+        ]
+      : setup && !news && !offer
+      ? [
+          Text({ wrap: 'wrap', children: [OFFER] }),
+          Button({ key: 'better-yes', variant: 'primary', label: 'Turn on', onPress: () => answerBetter($, true) }),
+          Button({ key: 'better-no', label: 'No thanks', onPress: () => answerBetter($, false) }),
+        ]
       : setup && !news
       ? [
           Text({ children: [`Routine work in this project: ${offer[0].label}${offer.length > 1 ? `, and ${offer.length - 1} more` : ''}. Stop asking about ${offer.length > 1 ? 'these' : 'this'}?`] }),
@@ -677,6 +983,15 @@ export function register(on) {
           ...TIMES.map(([n, label]) => Button({ key: `begin-${n}`, ...(n === 2 && { variant: 'primary' }), label, onPress: async () => { await freshen($); await begin($, { ...draft, times: n, ...CAUTIOUS() }) } })),
           Button({ key: 'open-setup', label: 'More choices', onPress: () => openPane($) }),
         ]
+    if (setup && holding && e.surface === 'desktop' && sits) {
+      // Beside the question, drawn like he is in the chat: a picture file came out blank here in the real app.
+      const { Client } = $.ui.resolve(e)
+      const beside = Box({ flexDirection: 'row', columnGap: 2, alignItems: 'center', children: [
+        Box({ mono: true, width: SEAT.columns, height: SEAT.rows, flexShrink: 0, children: [Client({ key: 'sit', module: './roamer.js', props: { sit: true }, width: SEAT.columns, height: SEAT.rows })] }),
+        Box({ flexDirection: 'column', flexShrink: 1, children: [...row, Text({ wrap: 'wrap', children: ['It only runs if you allow it.'] })] }),
+      ] })
+      return below ? Box({ flexDirection: 'column', children: [below, beside] }) : beside
+    }
     const picture = away ? null : await character($, e, mood, play, 10, 4)
     const mine = Box({ flexDirection: 'row', columnGap: 2, flexWrap: 'wrap', children: picture ? [picture, ...row] : row })
     return below ? Box({ flexDirection: 'column', children: [below, mine] }) : mine
@@ -694,11 +1009,11 @@ export function register(on) {
       Box({
         flexDirection: 'row', columnGap: 2,
         children: [['standard', 'Standard: Auto mode', STANDARD], ['cautious', 'Cautious: ask me first', CAUTIOUS]].map(([id, label, choice]) => Button({
-          key: id, label: Boolean(draft.check) === (id === 'standard') ? `✓ ${label}` : label,
+          key: id, label: (id === 'standard' ? draft.check && draft.tells : !draft.check) ? `✓ ${label}` : label,
           onPress: () => { Object.assign(draft, choice()); if (id === 'standard') draft.times ??= 2; redraw() },
         })),
       }),
-      Text({ dimColor: true, wrap: 'wrap', children: [draft.check ? `${DISCLOSE} Zonko saves none of it.` : 'Claude asks before each new kind of request, and I learn from your yeses. Everything ticked below always asks.'] }),
+      Text({ dimColor: true, wrap: 'wrap', children: [draft.check ? `${draft.tells ? DISCLOSE : `${ASKS_FIRST} Press Standard to be stopped only for money.`} Zonko saves none of it.` : 'Claude asks before each new kind of request, and I learn from your yeses. Everything ticked below always asks.'] }),
       ...(setup?.check ? [Text({ dimColor: true, children: [`This session: ${checked.quiet} ran without a pop-up, ${checked.asked} brought to you${checked.blind ? `, ${checked.blind} I couldn't check` : ''}.`] })] : []),
       gap(),
       head('How well do you know Claude Code?'),
@@ -722,12 +1037,18 @@ export function register(on) {
       Text({ dimColor: true, children: ["Answer pop-ups with a one-time Yes. Claude's own “Always allow” saves a rule by itself, so I can't check it or undo it."] }),
       gap(),
       head('Always ask me about'),
-      Text({ children: ['Money: payments, crypto wallets, buying domains. Always on.'] }),
+      Text({ children: ['Money: payments, orders, crypto, buying domains, renting servers. Always on.'] }),
       ...ALWAYS.filter((a) => a.id !== 'money').map((a) => Button({
         key: `always-${a.id}`, plain: true, label: `${draft.always[a.id] ? '[x]' : '[ ]'} ${a.title}: ${a.text}`,
         onPress: () => { draft.always[a.id] = !draft.always[a.id]; redraw() },
       })),
       Text({ dimColor: true, children: ["If you untick one, Claude's usual settings decide. It is still never learned."] }),
+      gap(),
+      head('Extras, off until you tick them'),
+      ...EXTRAS.map((a) => Button({
+        key: `extra-${a.id}`, plain: true, label: `${draft.extras?.[a.id] ? '[x]' : '[ ]'} ${a.title}: ${a.text}`,
+        onPress: () => { draft.extras = { ...draft.extras, [a.id]: !draft.extras?.[a.id] }; redraw() },
+      })),
       gap(),
       Text({ children: [`Head start: ${chosen(START, draft.start)}. Standing answers: ${chosen(ANSWERS, draft.answers)}${draft.own.length ? `, and ${draft.own.length} of your own` : ''}.`] }),
       Button({ key: 'more', plain: true, dimColor: true, label: more ? 'Hide these' : 'Change these', onPress: () => { more = !more; redraw() } }),

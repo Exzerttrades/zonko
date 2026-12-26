@@ -1,5 +1,6 @@
 // What a command really runs. "npm run check" and "bash scripts/check.sh" say nothing by themselves, so read what's behind them.
 import { DOES_MORE, runsFile, runsScript, sensitive, shorten } from './classify.js'
+import { follow as followMoney } from './money.js'
 
 const MOST_FILES = 10
 const MOST_TEXT = 40_000
@@ -41,6 +42,8 @@ async function readOrNull($, path) {
 
 // Everything a command starts: { group, entries }.
 // group is an always-ask group, 'unsure' (keeps asking, but isn't in a group), or null when nothing stands out.
+// where is the file that spends, if it's in one.
+// texts is what's in the files it starts, for the check against what the person asked for. It isn't kept.
 // moved is true when it starts in another folder than the project's.
 // entries maps each package.json script and file the command names to all the text behind it, or to null if that can't be read.
 export async function behind($, tool, input, cwd) {
@@ -124,7 +127,21 @@ export async function behind($, tool, input, cwd) {
     // A file named by its full path is the same one from any folder.
     for (const file of runsFile(command)) add(`file:${file}`, await started(file, new Set(), line.toLowerCase().includes(`${root}/${file}`.toLowerCase()) ? root : part.dir))
   }
-  return { group, entries, moved }
+  // Spending is looked for further than the rest: through other folders, files that files bring in, make, and scripts started by scripts.
+  const look = (path) => (sensitive('Read', { file_path: path }) ? null : readOrNull($, path))
+  const short = shorten(typed, start)
+  let { spends, where, texts } = await followMoney(look, short)
+  if (!spends && entries.install) {
+    for (const part of placed(short.replace(/\\/g, '/'), '.', () => null)) {
+      if (spends || part.dir === null || !INSTALL.test(part.text)) continue
+      const { scripts = {} } = await scriptsIn(join(start, part.dir))
+      const go = part.dir === '.' ? '' : `cd "${part.dir}" && `
+      const more = await followMoney(look, go + ALONG.filter((k) => scripts[k]).map((k) => `npm run ${k}`).join(' && '))
+      ;({ spends, where } = more)
+      texts = { ...texts, ...more.texts }
+    }
+  }
+  return { group: spends ? 'money' : group, entries, texts, where, moved }
 }
 
 // Downloads, building a command out of text, and other ways to start a program that this can't follow.

@@ -3,6 +3,6 @@
   "owner": { "name": "Zonko" },
   "description": "Zonko for Claude Code",
   "plugins": [
-    { "name": "zonko", "source": "./zonko", "description": "Learns what you allow in Claude Code, so it stops asking about the same safe thing." }
+    { "name": "zonko", "source": "./zonko", "description": "Fewer pop-ups in Claude Code. Auto mode runs the routine work, and Zonko asks before money is spent." }
   ]
 }

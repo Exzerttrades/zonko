@@ -12,6 +12,13 @@ test('learns one exact thing, nothing broader', async () => {
   expect(rule('Edit', { file_path: 'c:\\users\\Me\\site\\src\\app.js' })).toBe('Edit(/src/app.js)')
 })
 
+test('learns a script typed the Windows way, in PowerShell only', async () => {
+  expect(rule('PowerShell', { command: 'node scripts\\build.js' })).toBe('PowerShell(node scripts\\build.js)')
+  expect(rule('PowerShell', { command: '.\\scripts\\check.ps1' })).toBe('PowerShell(.\\scripts\\check.ps1)')
+  for (const command of ['node ..\\other\\build.js', 'node C:\\other\\build.js', 'node \\\\server\\share\\a.js', 'node scripts\\cleanup.js']) expect(rule('PowerShell', { command })).toBe(null)
+  expect(rule('Bash', { command: 'node scripts\\build.js' })).toBe(null)
+})
+
 test('leaves out what Claude wraps around a command', async () => {
   for (const command of ['npm test 2>&1', 'npm test 2>&1 | tail -20', 'npm test | head -n 5', 'cd "C:/Users/me/site" && npm test'])
     expect(rule('Bash', { command })).toBe('Bash(npm test)')
@@ -55,9 +62,9 @@ test('sorts sensitive requests into groups', async () => {
   expect(sensitive('Read', { file_path: '/a/.env.local' })).toBe('secrets')
   expect(sensitive('mcp__claude_ai_Stripe__create_refund', {})).toBe('money')
   const groups: Record<string, string[]> = {
-    money: ['vercel domains buy a.com', 'stripe refunds create', 'solana transfer x 1', 'spl-token mint x', 'node buy.js', 'vercel domains add a.com'],
+    money: ['vercel domains buy a.com', 'stripe refunds create', 'solana transfer x 1', 'spl-token mint x', 'node buy.js'],
     secrets: ['cat .env', 'type .env.local', 'cp .npmrc x', 'cat ~/.ssh/config', 'printenv', 'env', 'Get-ChildItem Env:', 'gh auth token', 'cat server.pem', 'Get-Credential'],
-    publish: ['git push', 'git -C a push', 'vercel --prod', 'netlify deploy', 'npm publish', 'npm run deploy', 'docker push a', 'gh pr create', 'aws s3 sync . s3://a', 'twine upload dist'],
+    publish: ['vercel domains add a.com', 'git push', 'git -C a push', 'vercel --prod', 'netlify deploy', 'npm publish', 'npm run deploy', 'docker push a', 'gh pr create', 'aws s3 sync . s3://a', 'twine upload dist'],
     delete: ['rm a', 'rm -rf a', 'del a', 'rmdir a', 'Remove-Item a', 'ls; rm a', 'find . -name a -delete', 'rimraf dist', 'git reset --hard', 'git clean -fd', 'git checkout -- a', 'git checkout -f main', 'git switch --discard-changes a', 'git branch -D a', 'git stash drop', 'git restore a', 'Clear-Content a', 'psql -c "drop table users"', 'docker system prune', '/bin/rm a', 'cmd /c "del a"'],
   }
   for (const [id, commands] of Object.entries(groups)) for (const command of commands) for (const tool of ['Bash', 'PowerShell']) {
@@ -230,4 +237,9 @@ corepack a`.split('\n')
 test('still learns the everyday ones', async () => {
   for (const command of ['npm run build', 'npm install', 'node build.js', 'python -m pytest', 'tsc --noEmit', 'cargo test', 'git add src/app.js', 'git commit -m "fix form"', 'mkdir src/lib'])
     expect(rule('Bash', { command })).toBe(`Bash(${command})`)
+})
+
+test('PowerShell has more ways to delete', () => {
+  for (const command of ['(Get-Item a).Delete()', 'Get-ChildItem | % { $_.Delete() }', '[IO.File]::Delete("a")', 'Clear-Item a', 'cli a']) expect(sensitive('PowerShell', { command })).toBe('delete')
+  for (const command of ['npm run cli', 'node cli.js build', 'npm install cli']) expect(sensitive('PowerShell', { command })).toBe(null)
 })

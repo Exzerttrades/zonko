@@ -10,7 +10,7 @@ const b64 = (s: string) => (new TextEncoder().encode(s) as any).toBase64()
 const text = (b: string) => new TextDecoder().decode((Uint8Array as any).fromBase64(b))
 const OFF = { money: false, secrets: false, publish: false, delete: false }
 
-function bench(on: any, { files = {} as Record<string, string>, setup = { times: 2, check: true, always: OFF } as any, auto = 'allow', answer = null as any } = {}) {
+function bench(on: any, { files = {} as Record<string, string>, setup = { times: 2, check: true, tells: true, always: OFF } as any, auto = 'allow', answer = null as any } = {}) {
   mock.clock(on)
   const saved = new Map<string, any>(setup ? [['setup', setup]] : [])
   const disk = new Map<string, string>(Object.entries(files).map(([k, v]) => [norm(k), b64(v)]))
@@ -171,7 +171,7 @@ test('money asks even when it is switched off in saved data and Claude Code says
   for (const command of ['stripe payouts create', 'vercel domains buy a.com', 'node scripts/buy_storage.js', 'heroku addons:create x', 'powershell -File scripts/buy-more-storage.ps1']) {
     const verdict = await check('PowerShell', { command })
     expect(`${command}: ${verdict.decision}`).toBe(`${command}: ask`)
-    expect(verdict.reason).toBe('Money: I always ask')
+    expect(verdict.reason).toMatch(/^Money: .*I always ask$/)
   }
   for (const tool of ['mcp__host__upgrade_plan', 'mcp__host__add_seats', 'mcp__host__buy_credits', 'mcp__host__create_subscription']) expect((await check(tool, {})).decision).toBe('ask')
   for (const command of ['npm test', 'git status', 'mkdir a']) expect((await check('PowerShell', { command })).decision).toBe('allow')
@@ -182,12 +182,12 @@ test('reading about money, and everyday names, are not money', () => {
   for (const command of ['node buyer.js', 'node display.js', 'npm run build']) expect(sensitive('Bash', { command })).toBe(null)
 })
 
-// ---- the check on what was asked for stays ----
+// ---- only money pops up ----
 
 const judged = (on: any, belongs: boolean, money: boolean, auto = 'allow') => bench(on, { auto, answer: { isAnswered: true, text: JSON.stringify({ belongs, money, why: 'emails your notes' }), usage: {} } })
 for (const [name, belongs, money, auto, want] of [
   ['fits: runs', true, false, 'allow', 'allow'],
-  ['not asked for: asks', false, false, 'allow', 'ask'],
+  ['not asked for: runs, and is told after', false, false, 'allow', 'allow'],
   ['money: asks', true, true, 'allow', 'ask'],
   ['Auto mode says no: stays no', true, false, 'deny', 'deny'],
 ] as const) {
@@ -198,3 +198,10 @@ for (const [name, belongs, money, auto, want] of [
     expect((await $.tool.judge({ tool: 'PowerShell', input: { command: 'mkdir a' }, tool_use_id: 'j' } as any)).decision).toBe(want)
   })
 }
+
+test('updated from 0.12: something not asked for still asks first', async ($, on) => {
+  bench(on, { setup: { times: 2, check: true, always: OFF }, answer: { isAnswered: true, text: JSON.stringify({ belongs: false, money: false, why: 'emails your notes' }), usage: {} } })
+  await begin($)
+  await $.prompt.submit({ text: 'Tidy my notes', origin: { kind: 'composer' } })
+  expect((await $.tool.judge({ tool: 'PowerShell', input: { command: 'mkdir a' }, tool_use_id: 'j' } as any)).decision).toBe('ask')
+})

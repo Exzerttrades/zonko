@@ -7,11 +7,11 @@
   "plugins": [
     {
       "name": "zonko",
-      "description": "Fewer pop-ups. Auto mode runs the routine work, and Zonko asks you about money and anything you didn't ask for. Or go cautious and he learns from your yeses.",
+      "description": "Fewer pop-ups. Auto mode runs the routine work, and Zonko asks before money is spent and tells you about anything you didn't ask for. Or go cautious and he learns from your yeses.",
       "source": {
         "source": "archive",
-        "url": "https://raw.githubusercontent.com/Exzerttrades/zonko/main/dist/zonko-0.12.2.zip",
-        "sha256": "010adeb339512ff51734026ab2521d8fcdf54dda048c5a5afaf4052ea2511db5"
+        "url": "https://raw.githubusercontent.com/Exzerttrades/zonko/main/dist/zonko-0.15.0.zip",
+        "sha256": "7285557fbdd32ef53eeda3942f6277b3001c8afaf5efb3c5fa892d50be531987"
       }
     }
   ]

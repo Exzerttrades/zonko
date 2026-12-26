@@ -1,8 +1,8 @@
 {
   "name": "zonko",
   "displayName": "Zonko",
-  "version": "0.12.2",
-  "description": "Fewer pop-ups. Auto mode runs the routine work, and Zonko asks you about money and anything you didn't ask for. Or go cautious and he learns from your yeses.",
+  "version": "0.15.0",
+  "description": "Fewer pop-ups. Auto mode runs the routine work, and Zonko asks before money is spent and tells you about anything you didn't ask for. Or go cautious and he learns from your yeses.",
   "author": { "name": "Zonko" },
   "homepage": "https://zonko.company/",
   "repository": "https://github.com/Exzerttrades/zonko",
