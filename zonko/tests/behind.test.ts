@@ -66,3 +66,20 @@ test('password files by any of their names', () => {
   expect(sensitive('Bash', { command: 'grep -rn process.env src' })).toBe(null)
   expect(sensitive('Bash', { command: 'grep -rn "import.meta.env" src' })).toBe(null)
 })
+
+test('an install is held to where the packages come from, and no login in there is kept', async () => {
+  const at = async (npmrc?: string) => (await look({ ...pack({ test: 'vitest' }), ...(npmrc !== undefined && { [`${ROOT}/.npmrc`]: npmrc }) }, 'npm install')).entries.install
+  const none = await at()
+  expect(await at('save-exact=true\n# registry=https://x.io')).toBe(none)
+  const ours = await at('registry=https://me:hunter2@npm.ours.com/\n//npm.ours.com/:_authToken=abc123')
+  expect(ours === none).toBe(false)
+  expect(/hunter2|abc123/.test(ours)).toBe(false)
+  expect(await at('registry=https://npm.ours.com/')).toBe(ours)
+  expect((await at('registry=https://npm.0urs.com/')) === ours).toBe(false)
+  expect((await at('@acme:registry=https://x.io/')) === none).toBe(false)
+})
+
+test('deleting the PowerShell way', () => {
+  for (const command of ['(Get-Item a).Delete()', 'Get-ChildItem | % { $_.Delete() }', '[IO.File]::Delete("a")', '$f.Delete()', 'Clear-Item a', 'cli a']) expect(sensitive('PowerShell', { command })).toBe('delete')
+  for (const command of ['npm run cli', 'node cli.js', 'Get-Item a', 'node a.js --cli x']) expect(sensitive('PowerShell', { command })).toBe(null)
+})

@@ -82,6 +82,9 @@ export async function behind($, tool, input, cwd) {
     const project = await scriptsIn(dir)
     const parts = ALONG.map((k) => String(project.scripts?.[k] ?? ''))
     let text = `\ninstall ${JSON.stringify([parts, LISTS.map((k) => project[k] ?? null)])}`
+    // Where the packages come from counts too. Only the addresses are looked at, without any name or password in them.
+    const from = [...String(await read(dir, '.npmrc') ?? '').matchAll(/^\s*((?:@[\w.-]+:)?registry)\s*=\s*(\S+)/gim)].map((m) => `${m[1]}=${m[2].replace(/\/\/[^/]*@/, '//')}`)
+    if (from.length) text += `\nfrom ${from.join(' ')}`
     for (const part of parts.filter(Boolean)) text += await body(part, seen, dir)
     return text
   }
