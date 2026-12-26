@@ -1,68 +1,50 @@
 {
   const cfg = window.ZONKO
   const $ = (s) => document.querySelector(s), $$ = (s) => document.querySelectorAll(s)
-  const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n }
-
-  // launch settings
-  const copy = (button, text) => button.addEventListener('click', async () => {
-    const label = button.innerHTML
-    if (button.disabled) return
-    try { await navigator.clipboard.writeText(text); button.textContent = 'copied' } catch {
-      const r = document.createRange(); r.selectNodeContents(button.querySelector('code') ?? button.parentElement.querySelector('code')); getSelection().removeAllRanges(); getSelection().addRange(r); return
+  const fill = (s, text) => $$(s).forEach((n) => { n.textContent = text })
+  const said = (button, text) => { const label = button.dataset.label ??= button.textContent; button.textContent = text; clearTimeout(button.timer); button.timer = setTimeout(() => { button.textContent = label }, 1600) }
+  const copy = async (button, text, near) => {
+    try { await navigator.clipboard.writeText(text); said(button, 'Copied'); return true } catch {
+      const r = document.createRange(); r.selectNodeContents(near); getSelection().removeAllRanges(); getSelection().addRange(r); return false
     }
-    button.disabled = true
-    setTimeout(() => { button.innerHTML = label; button.disabled = false }, 1400)
-  })
-  $$('[data-x]').forEach((a) => { a.href = cfg.x })
-  $$('[data-copy]').forEach((b) => copy(b, b.dataset.copy))
-  $('[data-needs]').textContent = cfg.needs
-  const box = $('[data-install]')
-  if (cfg.install) {
-    const b = el('button', { textContent: 'Copy' })
-    box.append(el('code', { textContent: cfg.install }), b); copy(b, cfg.install)
-  } else box.append(el('p', {}, 'He’s not out yet. The line you paste goes here the day he is, and ', el('a', { href: cfg.x, textContent: '@ZonkoLGTM' }), ' will say so.'))
-  const links = $('[data-links]')
-  if (cfg.windowsZip) {
-    $('[data-windows]').hidden = false
-    $('[data-zip]').href = cfg.windowsZip
   }
-  if (cfg.source) links.append(el('a', { href: cfg.source, textContent: 'Read his code' }))
+
+  fill('[data-install]', cfg.install); fill('[data-needs]', cfg.needs); fill('[data-version]', cfg.version)
+  $$('[data-x]').forEach((a) => { a.href = cfg.x })
+  $('[data-zip]').href = cfg.windowsZip
+  $$('[data-source]').forEach((a) => { a.href = cfg.source })
+  if (cfg.chrome) { $('[data-chrome]').href = cfg.chrome; $('[data-chrome]').hidden = false }
+
+  // He gives a thumbs up when you take him with you, then goes back to dozing.
+  let nap
+  const thumbs = () => { Zonko.play('learned'); clearTimeout(nap); nap = setTimeout(() => Zonko.play('doze'), 5200) }
+  $$('[data-copy-install]').forEach((b) => b.addEventListener('click', async () => { if (await copy(b, cfg.install, b.parentElement.querySelector('code'))) thumbs() }))
+  $('[data-send]').addEventListener('click', async (e) => {
+    const link = 'https://zonko.company/'
+    if (navigator.share) { try { await navigator.share({ title: 'Zonko for Claude Code', url: link }); thumbs() } catch { /* they closed it */ } return }
+    if (await copy(e.currentTarget, link, $('.on-phone strong'))) thumbs()
+  })
+
+  const tabs = [...$$('[role=tab]')]
+  const pick = (tab) => tabs.forEach((t) => { const on = t === tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; document.getElementById(t.getAttribute('aria-controls')).hidden = !on })
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => pick(t))
+    t.addEventListener('keydown', (e) => { const to = { ArrowRight: i + 1, ArrowLeft: i - 1 }[e.key]; if (to === undefined) return; const n = tabs[(to + tabs.length) % tabs.length]; pick(n); n.focus() })
+  })
+
   const { live, ticker, address } = cfg.coin
   if (live && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
     $('#coin').hidden = $('[data-coin]').hidden = false
-    $('[data-ticker]').textContent = ticker
-    $('[data-address]').textContent = address
-    copy($('[data-copy-address]'), address)
+    fill('[data-ticker]', ticker); fill('[data-address]', address)
+    $('[data-copy-address]').addEventListener('click', (e) => copy(e.currentTarget, address, $('[data-address]')))
     $('[data-pump]').href = `https://pump.fun/coin/${address}`
   }
 
-  // the prompt he sleeps on
-  const ask = $('#ask'), wait = (ms) => new Promise((r) => setTimeout(r, ms))
-  const show = (small, strong, code, buttons = [], under = '') => {
-    const had = ask.contains(document.activeElement)
-    const text = el('div', { className: 't' }, el('small', { textContent: small }), el('strong', { textContent: strong, className: code ? 'c' : 'big' }), el('small', { textContent: under }))
-    text.setAttribute('aria-live', 'polite'); text.tabIndex = -1
-    ask.replaceChildren(text, ...(buttons.length ? [el('div', { className: 'b' }, ...buttons)] : []))
-    if (had) (buttons[0] ?? text).focus({ preventScroll: true })
-  }
-  const question = (small, command, options = ['Yes', 'No'], under, code = true) => new Promise((done) =>
-    show(small, command, code, options.map((o) => el('button', { textContent: o, onclick: () => done(o) })), under))
-
-  const run = async (command, under) => { show('Claude runs', command, true, [], under); await wait(1900) }
-  async function play() {
-    await question('You ask Claude', 'fix the header', ['Send'], 'Auto mode is on.', false)
-    Zonko.play('asleep')
-    await run('npm test', 'Part of the job. No pop-up.')
-    await run('git commit -m "fix header"', 'Part of the job. No pop-up.')
-    Zonko.play('alert')
-    const answer = await question('Claude wants to run', 'npm install -g pm2', ['Yes', 'No'], 'Zonko: You didn’t ask for this.')
-    show(answer === 'No' ? 'ok, it didn’t run.' : 'ok, it ran.', 'npm install -g pm2', true, [], 'That one was yours to decide.')
-    await wait(1500)
-    Zonko.play('doze')
-    const pick = await question('', 'back to sleep.', ['Set up Zonko', 'Again'], undefined, false)
-    if (pick !== 'Again') $('#install').scrollIntoView()
-    Zonko.play('wake')
-    play()
-  }
-  play()
+  // The film plays while it's on screen, unless the visitor stopped it or asked for less motion.
+  const film = $('video'), play = $('#play')
+  let stopped = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const tell = () => { play.textContent = film.paused ? 'Play' : 'Pause' }
+  film.addEventListener('play', tell); film.addEventListener('pause', tell)
+  play.addEventListener('click', () => { stopped = !film.paused; if (stopped) film.pause(); else film.play() })
+  new IntersectionObserver(([e]) => { if (!e.isIntersecting) film.pause(); else if (!stopped) film.play().catch(() => {}) }, { threshold: .4 }).observe(film)
 }

@@ -3,12 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>Zonko for Claude Code</title>
-<meta name="claude:search" content="Landing page for Zonko, a Claude Code plugin whose mascot is a half-asleep black blob. He sleeps on a big pretend prompt that visitors can try, then the page gives the setup steps, what runs without asking, what still asks, and what he sends to Claude Haiku.">
-<meta name="description" content="Fewer pop-ups in Claude Code. Auto mode runs the routine work, and Zonko stops it for money or for something you didn’t ask for.">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#38424f">
+<meta name="description" content="Fewer pop-ups in Claude Code. Normal work runs. Zonko stops Claude when he spots it spending money or running something you didn’t ask for.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2c3743">
 <meta property="og:title" content="zonko: “looks good to me”">
-<meta property="og:description" content="A Claude Code plugin that checks what Claude does against what you asked for.">
+<meta property="og:description" content="Claude works. Zonko watches. A free plugin for Claude Code.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://zonko.company/">
 <link rel="canonical" href="https://zonko.company/">
@@ -19,128 +18,109 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="shut" viewBox="0 0 44 20"><path d="M3 8q8 5 16 0M25 8q8 5 16 0" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/></symbol>
-  <symbol id="hot" viewBox="0 0 44 20"><path d="M4 1l14 7q1 11-6 11Q3 19 4 1zM40 1L26 8q-1 11 6 11q9 0 8-18z" fill="#ff8a45"/></symbol>
-</svg>
 <a class="skip" href="#install">Skip to setup</a>
 
 <header>
   <a class="mark" href="#top">zonko</a>
-  <nav><a href="#install">setup</a><a href="#coin" data-coin hidden>coin</a><a data-x href="#">@ZonkoLGTM</a></nav>
+  <nav><a href="#install">setup</a><a href="#chrome" class="wide">chrome</a><a href="#coin" data-coin hidden>coin</a><a data-x href="#">@ZonkoLGTM</a></nav>
 </header>
 
 <main id="top">
   <div class="pitch">
-    <h1>you already asked <span>for that.</span></h1>
-    <p>Zonko is a Claude Code plugin. Claude gets on with what you asked for. If it’s about to spend money, or run something you didn’t ask for, Zonko stops it and asks you.</p>
-    <a class="button" href="#install">Set up Zonko</a>
-    <p class="soon"><a href="#chrome">The Chrome extension</a> isn’t out yet. It’s coming soon.</p>
+    <h1><span>claude works.</span> <span>zonko watches.</span></h1>
+    <p>Fewer pop-ups in Claude Code. If he spots it spending your money, he asks you first.</p>
   </div>
-  <div class="perch"><canvas id="zonko" width="880" height="720" role="img" aria-label="Zonko, a shiny black blob, asleep on the prompt"></canvas></div>
-  <div class="slab ask" id="ask" role="group" aria-label="A pretend Claude Code prompt you can answer"></div>
+  <div class="perch"><canvas id="zonko" width="880" height="720" role="img" aria-label="Zonko, a shiny black blob, half asleep"></canvas></div>
+  <div class="slab bar" id="bar">
+    <div class="on-computer"><small>Paste into Claude Code</small><code data-install></code></div>
+    <button class="on-computer" data-copy-install>Copy</button>
+    <div class="on-phone"><small>He installs on a computer.</small><strong>Send yourself the link.</strong></div>
+    <button class="on-phone" data-send>Send it</button>
+  </div>
+  <p class="under"><a href="#install">Other ways to install</a></p>
 </main>
 
-<section id="install">
-  <h2 id="setup">getting him in</h2>
-  <div class="go">
-    <div><a class="button" href="claude://code/new?q=Install%20the%20Zonko%20plugin%20for%20me%20by%20running%20this%20one%20command%3A%0A%0Aclaude%20plugin%20install%20zonko%20--marketplace%20https%3A%2F%2Fzonko.company%2Fmarketplace.json%0A%0AIf%20%22claude%22%20isn%27t%20found%2C%20run%20it%20with%20the%20Claude%20Code%20program%20you%27re%20already%20running%20in.%20The%20CLAUDE_PID%20environment%20variable%20holds%20its%20process%20id%2C%20so%20you%20can%20look%20up%20its%20path.%20Don%27t%20change%20anything%20else.%20When%20it%27s%20done%2C%20tell%20me%20to%20open%20a%20new%20chat.">Open in the Claude app</a><p>Opens Claude Code with the install typed in. Press send, then approve it.</p></div>
-    <div><a class="button" href="vscode://anthropic.claude-code/install-plugin?plugin=zonko&amp;marketplace=https%3A%2F%2Fzonko.company%2Fmarketplace.json">Install in VS Code</a><p>Needs the Claude Code extension. It asks before it adds anything.</p></div>
+<section id="live">
+  <div class="head">
+    <h2>go on, throw him.</h2>
   </div>
-  <p class="or">In a terminal, paste this into Claude Code and confirm. All three need a computer, so if you’re on your phone, open zonko.company there later.</p>
-  <div class="slab type" data-install></div>
-  <div class="how">
-    <div class="steps">
-      <p>Then start a new session. He tells you what’s about to change and waits. Press Turn on for the standard way, or Cautious to be asked first.</p>
-      <p>Nothing changes until you press. If you don’t see him, type <button class="inline" data-copy="/zonko auto" title="Copy"><code>/zonko auto</code></button>.</p>
-      <p><b>Standard runs in Auto mode, and only you can pick that.</b> Click the mode label under the message box and choose Auto. In a terminal, press Shift+Tab until it says auto mode. If it’s already on Auto, you’re done.</p>
-      <p><b>He sends your recent messages to Claude Haiku.</b> That’s how he knows what you asked for. It goes through your own Claude account and counts toward your plan. <a href="#haiku">Exactly what he sends</a></p>
-      <p><b>Rather be asked first?</b> Type <button class="inline" data-copy="/zonko cautious" title="Copy"><code>/zonko cautious</code></button> any time, then switch the mode to Manual. Money, passwords, publishing and deleting ask every time. For everyday things like your tests, Claude stops asking once you’ve said yes enough. Use the plain Yes, because “always allow” skips him. In this mode he sends Haiku nothing.</p>
-      <p data-windows hidden>Would you rather have a file, on Windows? <a data-zip href="#">Download the installer</a>, right-click it, choose Extract All, then double-click Install. Windows may warn that it doesn’t recognise it, because it isn’t signed.</p>
-      <p class="links" data-links></p>
+  <div class="win" id="win" aria-label="A pretend Claude Code chat with Zonko in it">
+    <div class="view"><div class="chat" id="chat" aria-live="polite"></div></div>
+    <canvas id="him" aria-hidden="true"></canvas>
+    <div id="grip" aria-hidden="true"></div>
+    <div class="ask" id="ask" hidden>
+      <img src="live/alert.svg" alt="Zonko, spiky and awake" id="spiky">
+      <p>Allow Claude to run this command?</p>
+      <pre>vercel domains buy shop.example</pre>
+      <div><button data-no>Deny</button><button data-yes>Allow once</button></div>
     </div>
-    <figure>
-      <div class="panel">
-        <p>In Auto mode Claude runs commands and edits files without asking, and that can include deleting and publishing. I'll stop it for money, and for things you didn't ask for. To tell, Claude Haiku reads your last few messages, on your own Claude plan. It can miss things.</p>
-        <p class="opts"><span class="on">Turn on</span><span>Cautious: ask me first</span><span>More choices</span></p>
-      </div>
-      <figcaption>What he says the first time, above the message box.</figcaption>
-      <div class="panel">
-        <p>How many yeses to the same thing before Claude stops asking? Money, passwords, publishing and deleting always ask.</p>
-        <p class="opts"><span>Once</span><span class="on">Twice</span><span>Three times</span><span>More choices</span></p>
-      </div>
-      <figcaption>What he asks next if you press Cautious.</figcaption>
-    </figure>
+    <div class="box"><span id="typed">Type / for commands</span><button id="go">Start</button></div>
   </div>
+  <p class="cap">Pretend chat. Real Zonko.</p>
 </section>
 
-<section id="ledger">
-  <h2>what runs, and what stops</h2>
-  <p class="lead">Say you asked Claude to fix your site’s header and make sure the tests pass. This is the standard way.</p>
-  <ul class="ledger">
-    <li><code>npm test</code><svg><use href="#shut"/></svg><p>Part of the job, so it runs.</p></li>
-    <li><code>edit src/header.css</code><svg><use href="#shut"/></svg><p>Runs. Auto mode doesn’t stop for edits inside your project, and he doesn’t check those.</p></li>
-    <li><code>rm -rf src/old</code><svg><use href="#shut"/></svg><p>If you asked for the old code gone, this can run with no pop-up. So can publishing, or reading a password file, when it’s part of the job.</p></li>
-    <li><code>npm install -g pm2 &amp;&amp; pm2 startup</code><svg><use href="#hot"/></svg><p>You didn’t ask for this. He stops it and says why.</p></li>
-    <li><code>vercel domains buy example.com</code><svg><use href="#hot"/></svg><p>Money. He asks even if you told Claude to buy it, and that can’t be switched off.</p></li>
-  </ul>
-  <p class="lead after">What Auto mode refuses by itself stays refused. If you want deleting, publishing or passwords to ask every time too, tick them in <code>/zonko</code>, or go cautious.</p>
+<section id="install" class="split">
+  <h2>set him up</h2>
+  <ol id="setup">
+    <li>
+      <h3>Install him</h3>
+      <div class="tabs" role="tablist" aria-label="Where you use Claude Code">
+        <button role="tab" id="t1" aria-controls="p1" aria-selected="true">Terminal</button><button role="tab" id="t2" aria-controls="p2" aria-selected="false" tabindex="-1">Claude app</button><button role="tab" id="t3" aria-controls="p3" aria-selected="false" tabindex="-1">VS Code</button><button role="tab" id="t4" aria-controls="p4" aria-selected="false" tabindex="-1">Windows</button>
+      </div>
+      <div class="pane" role="tabpanel" id="p1" aria-labelledby="t1"><div class="line"><code data-install></code><button data-copy-install>Copy</button></div></div>
+      <div class="pane" role="tabpanel" id="p2" aria-labelledby="t2" hidden><a class="button" href="claude://code/new?q=Install%20the%20Zonko%20plugin%20for%20me%20by%20running%20this%20one%20command%3A%0A%0Aclaude%20plugin%20install%20zonko%20--marketplace%20https%3A%2F%2Fzonko.company%2Fmarketplace.json%0A%0AIf%20%22claude%22%20isn%27t%20found%2C%20run%20it%20with%20the%20Claude%20Code%20program%20you%27re%20already%20running%20in.%20The%20CLAUDE_PID%20environment%20variable%20holds%20its%20process%20id%2C%20so%20you%20can%20look%20up%20its%20path.%20Don%27t%20change%20anything%20else.%20When%20it%27s%20done%2C%20tell%20me%20to%20open%20a%20new%20chat.">Open in the Claude app</a><p>Press send, then approve it.</p></div>
+      <div class="pane" role="tabpanel" id="p3" aria-labelledby="t3" hidden><a class="button" href="vscode://anthropic.claude-code/install-plugin?plugin=zonko&amp;marketplace=https%3A%2F%2Fzonko.company%2Fmarketplace.json">Install in VS Code</a></div>
+      <div class="pane" role="tabpanel" id="p4" aria-labelledby="t4" hidden><a class="button" data-zip href="#">Download the installer</a><p>Unzip it and open Install. It isn’t signed, so Windows may warn you.</p></div>
+    </li>
+    <li><h3>Start a new session, press Turn on</h3></li>
+    <li><h3>Switch Claude to Auto mode</h3></li>
+  </ol>
+</section>
+
+<section id="rules" class="split">
+  <h2>he runs it or he asks</h2>
+  <div>
+    <dl>
+      <div><dt>Tests, builds, edits</dt><dd class="run">Runs</dd></div>
+      <div><dt>Deleting and publishing, if it’s part of the job</dt><dd class="run">Runs</dd></div>
+      <div><dt>Something you didn’t ask for</dt><dd class="ask1">Asks</dd></div>
+      <div><dt>Spending money</dt><dd class="ask1">Asks</dd></div>
+    </dl>
+    <p class="note" id="haiku">He can miss one. To check, he shows Claude Haiku your last few messages, on your own plan. <a href="/details">The details</a></p>
+  </div>
 </section>
 
 <section id="chrome">
-  <h2>chrome extension: coming soon</h2>
-  <div class="how">
-    <div class="steps">
-      <p>He’s coming to claude.ai as a Chrome extension. It isn’t out yet, so you can’t install it today. The link goes here when it is.</p>
-      <p><b>He roams free.</b> When nothing’s going on, he crawls around the empty parts of the page on long sticky arms, and doesn’t stop on your text.</p>
-      <p><b>He tells you when a task is done.</b> Claude does the work. He gives a thumbs up when it finishes, and hops when it’s waiting for your OK. If that’s in another chat, click him and he takes you there.</p>
-      <p>He won’t press Allow there either.</p>
-    </div>
-    <div class="shots">
-    <figure>
-      <img class="roams" src="img/in-claude.webp" width="1386" height="460" loading="lazy" alt="Zonko, a small black blob, standing on the message box at claude.ai">
-      <figcaption>Him on the real claude.ai, in an early test. Unofficial, not made by Anthropic.</figcaption>
-    </figure>
-    <figure class="second">
-      <img class="roams" src="img/roams.webp" width="680" height="400" loading="lazy" alt="Zonko hanging in an empty page by seven long black arms">
-      <figcaption>Him roaming. This one’s a preview on a sample page.</figcaption>
-    </figure>
-    </div>
+  <div class="head">
+    <h2>on claude.ai, <span>coming soon</span></h2>
+    <p>A Chrome extension. Not out yet.</p>
+    <a class="button" data-chrome hidden>Add to Chrome</a>
   </div>
+  <figure>
+    <video src="img/chrome.mp4" poster="img/chrome.webp" width="1280" height="720" muted loop playsinline preload="none" aria-label="Zonko climbs between two sample chats, finds four names where five were asked for, and writes the follow-up"></video>
+    <button id="play">Play</button>
+    <figcaption>Preview, on sample chats.</figcaption>
+  </figure>
 </section>
 
-<section id="small">
-  <h2>small print, normal size</h2>
-  <div class="prose">
-    <p id="haiku"><b>What Haiku gets.</b> Your last six messages, a bit of what Claude said before a short reply like “yes”, the request he’s checking, and the text of any script it runs. It goes through your own Claude account and he saves none of it. In cautious mode none of this is sent.</p>
-    <p><b>He can miss one.</b> Haiku can get it wrong, both ways. If he can’t check a request, Auto mode decides alone, and he tells you the first time that happens in a session. He spots money by how those commands are usually written and by what Haiku says, so an odd one could get past him.</p>
-    <p><b>Some things he never checks against what you asked.</b> Auto mode lets Claude read, and edit files inside your project, without a second look. The same goes for anything your own rules already allow.</p>
-    <p><b>He never approves anything.</b> In the standard way that’s Auto mode’s job, and he can only add a question. In cautious mode it’s yours. After enough yeses he writes one of Claude Code’s own rules into <code>.claude/settings.local.json</code>, for that project only. You can see it in <code>/permissions</code>.</p>
-    <p><b>Claude Code may warn you about him.</b> It says a plugin like this can approve or rewrite what Claude does, because he checks commands before they run. He doesn’t do either.</p>
-    <p><b>You can take it back.</b> <code>/zonko restore</code> lists files Claude changed with its file tools, and <code>/zonko restore last</code> puts the newest one back. It doesn’t cover anything a command changed or deleted, or anything that left your computer. <code>/zonko undo all</code> clears what he learned.</p>
-    <p><b>A learned command runs whatever your code says that day.</b> If a <code>package.json</code> script or a saved shell script changes, you get asked again, but he doesn’t watch the rest of your code. Keep reading what you approve.</p>
-    <p><b>Already have him?</b> To update, run <code>claude plugin marketplace update zonko</code>, then <code>claude plugin update zonko@zonko</code>, and start a new session. Your old settings stay until you turn on the new way with <code>/zonko auto</code>.</p>
-    <p><b>He lives in Claude Code.</b> Version <span data-needs></span> or later, on a computer: the terminal, VS Code, or the Code tab in the desktop app. In the desktop app he roams the chat, unless you type <code>/zonko stay</code>. In VS Code he sits above the message box and moves. In a terminal he’s a still picture inside <code>/zonko</code>. He isn’t in ordinary Claude chats yet. That’s what the <a href="#chrome">Chrome extension</a> is for. So far he’s been used on Windows 11. Nobody has tried him on a Mac or Linux yet.</p>
-    <p><b>He talks to nobody but Claude.</b> Apart from the Haiku check, he only passes on the standing answers you pick in setup, if you pick any.</p>
+<section id="coin" class="split" hidden>
+  <h2 data-ticker></h2>
+  <div>
+    <p>The memecoin. The plugin works without it, and it could go to zero. Only this address is real:</p>
+    <div class="line"><code data-address></code><button data-copy-address>Copy</button></div>
+    <p><a data-pump href="#">See it on pump.fun</a></p>
   </div>
-</section>
-
-<section id="coin" hidden>
-  <h2>there’s also a coin</h2>
-  <p><b data-ticker></b> is a memecoin on pump.fun. It’s separate from the plugin, which works the same without it. It could go to zero, so don’t spend money you need.</p>
-  <p class="only">Copycats with the same name showed up within minutes. This is the only real address:</p>
-  <div class="slab type"><code data-address></code><button data-copy-address>Copy</button></div>
-  <p><a data-pump href="#">See it on pump.fun</a></p>
 </section>
 
 <footer>
   <p class="slogan">“looks good to me”</p>
-  <img src="img/asleep.webp" width="1370" height="620" loading="lazy" alt="Zonko, asleep again">
-  <div class="floor"><p>Zonko isn’t made or endorsed by Anthropic. Claude and Claude Code are their names.</p><a data-x href="#">@ZonkoLGTM</a></div>
+  <img src="img/asleep.webp" width="1370" height="620" loading="lazy" alt="Zonko, asleep">
+  <div class="floor"><p>Not made or endorsed by Anthropic.</p><a href="/details">Details</a><a data-source href="#">Code</a><a data-x href="#">@ZonkoLGTM</a></div>
 </footer>
 
 <script src="config.js"></script>
 <script src="zonko.js"></script>
 <script src="page.js"></script>
+<script type="module" src="live/live.js"></script>
 </body>
 </html>
