@@ -59,7 +59,7 @@ section{padding:clamp(64px,8vw,116px) var(--side) 0}
 .panel{background:var(--ink);padding:26px 28px 28px;font:400 15.5px/1.6 Spline,ui-monospace,monospace;letter-spacing:-.015em}
 .panel>p:not(.opts){font-weight:500;color:#fff}.panel+figcaption+.panel{margin-top:28px}.panel ul{margin:4px 0 0;color:#c4cfdb}.panel li{padding-left:4ch;text-indent:-4ch}
 .opts{display:flex;flex-wrap:wrap;gap:8px 12px;margin:10px 0 20px}.opts:last-child{margin:14px 0 0}
-.opts span{background:#2b333f;padding:3px 11px}.opts span:nth-child(2),.opts span:only-child{background:var(--paper);color:var(--ink)}
+.opts span{background:#2b333f;padding:3px 11px}.opts .on{background:var(--paper);color:var(--ink)}
 .shots .second{margin-top:28px}
 .roams{display:block;width:100%;height:auto;border-radius:26px}
 figcaption{font-size:16px;line-height:1.45;margin-top:14px;color:var(--soft);max-width:34em}
@@ -68,7 +68,8 @@ figcaption{font-size:16px;line-height:1.45;margin-top:14px;color:var(--soft);max
 .ledger code{font-size:clamp(20px,2.7vw,36px);line-height:1.25;letter-spacing:-.05em}
 .ledger svg{width:58px;height:27px}
 .ledger p{color:var(--soft);font-size:20px;line-height:1.35}
-.ledger li:nth-child(5){margin-top:34px}
+.ledger li:nth-child(4){margin-top:34px}
+.lead{max-width:36em}.lead+.ledger{margin-top:24px}.after{margin-top:32px}
 
 .prose{columns:2;column-gap:clamp(32px,6vw,96px)}
 .prose p{break-inside:avoid;margin-bottom:1.3em;max-width:34em;color:var(--soft)}.prose b{color:#fff}

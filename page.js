@@ -48,19 +48,16 @@
   const question = (small, command, options = ['Yes', 'No'], under, code = true) => new Promise((done) =>
     show(small, command, code, options.map((o) => el('button', { textContent: o, onclick: () => done(o) })), under))
 
-  const asks = ['Claude wants to run', 'Claude wants to run it again', 'and again']
+  const run = async (command, under) => { show('Claude runs', command, true, [], under); await wait(1900) }
   async function play() {
-    for (let yes = 0; yes < 3;) {
-      const answer = await question(asks[yes], 'npm test')
-      if (answer === 'No') { show('ok, it didn’t run.', 'npm test', true); await wait(1100); continue }
-      yes++
-      Zonko.play(['one', 'two', 'learned'][yes - 1])
-      if (yes < 3) { show(yes === 1 ? 'that’s one.' : 'that’s two.', 'npm test', true); await wait(850) }
-    }
-    show('', '“looks good to me”', false, [], 'Three yeses. npm test won’t ask in this project again.')
-    await wait(3400)
+    await question('You ask Claude', 'fix the header', ['Send'], 'Auto mode is on.', false)
+    Zonko.play('asleep')
+    await run('npm test', 'Part of the job. No pop-up.')
+    await run('git commit -m "fix header"', 'Part of the job. No pop-up.')
     Zonko.play('alert')
-    await question('Claude wants to run', 'rm -rf src/old', ['Yes', 'No'], 'Deleting asks every time. This one’s yours.')
+    const answer = await question('Claude wants to run', 'npm install -g pm2', ['Yes', 'No'], 'Zonko: You didn’t ask for this.')
+    show(answer === 'No' ? 'ok, it didn’t run.' : 'ok, it ran.', 'npm install -g pm2', true, [], 'That one was yours to decide.')
+    await wait(1500)
     Zonko.play('doze')
     const pick = await question('', 'back to sleep.', ['Set up Zonko', 'Again'], undefined, false)
     if (pick !== 'Again') $('#install').scrollIntoView()
