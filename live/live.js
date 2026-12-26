@@ -137,7 +137,7 @@ add('is the shop ready to launch?', 'me'); add('Not yet.');
 new IntersectionObserver(async ([e]) => {
   seen = e.isIntersecting
   if (!seen || Roamer) return
-  Roamer = (await import('./roamer.js?v=0.15.1')).default
+  Roamer = (await import('./roamer.js?v=0.16.0')).default
   mount(); requestAnimationFrame(loop)
 }, { rootMargin: '200px' }).observe(win)
 // It starts by itself the first time it's properly on screen.
