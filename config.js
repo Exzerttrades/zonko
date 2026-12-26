@@ -1,6 +1,6 @@
 // Everything that changes with a release lives here.
 window.ZONKO = {
-  version: '0.12.1',
+  version: '0.12.2',
   needs: '2.1.292',
   install: '/plugin install zonko --marketplace https://zonko.company/marketplace.json',
   source: 'https://github.com/Exzerttrades/zonko',
