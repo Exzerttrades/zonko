@@ -205,3 +205,27 @@ test('updated from 0.12: something not asked for still asks first', async ($, on
   await $.prompt.submit({ text: 'Tidy my notes', origin: { kind: 'composer' } })
   expect((await $.tool.judge({ tool: 'PowerShell', input: { command: 'mkdir a' }, tool_use_id: 'j' } as any)).decision).toBe('ask')
 })
+
+test('one press puts a whole job back, and another brings it again', async ($, on) => {
+  const b = bench(on, { files: { [NOTES]: 'one' } })
+  await begin($)
+  await $.prompt.submit({ text: 'change my notes', origin: { kind: 'composer' } })
+  await edit($, b, 'two')
+  await edit($, b, 'three')
+  await edit($, b, 'x', 'C:\\work\\new.txt')
+  expect(await type($, 'undo job')).toMatch(/notes\.txt, new\.txt are back to how they were before this job/)
+  expect(b.now()).toBe('one')
+  expect(b.now('C:\\work\\new.txt')).toBe(null)
+  expect(await type($, 'undo job')).toMatch(/back to Claude's version/)
+  expect(b.now()).toBe('three')
+})
+
+test('undoing a job leaves a file alone that changed since', async ($, on) => {
+  const b = bench(on, { files: { [NOTES]: 'one' } })
+  await begin($)
+  await $.prompt.submit({ text: 'change my notes', origin: { kind: 'composer' } })
+  await edit($, b, 'two')
+  b.put(NOTES, 'mine')
+  expect(await type($, 'undo job')).toMatch(/left notes\.txt alone/)
+  expect(b.now()).toBe('mine')
+})

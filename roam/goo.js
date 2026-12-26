@@ -108,6 +108,30 @@ function gooEyes(x, y, lid, glad, colour = [246, 251, 255], size = 1, fine = 3) 
   return out
 }
 
+// One arm in the open, from him to where it holds. It's thin and quick, so it's a row of short slices, each with a soft one under it:
+// a third of the boxes that the full shape takes, and arms were half of what he cost in the air.
+const SOFT = 'rgba(150,182,200,.45)'          // the thin light round his arms in Chrome, so they can be seen on a dark chat
+function gooArm(x0, y0, x1, y1, bend, w, r) {
+  const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1, flat = Math.abs(dx) > Math.abs(dy), soft = [], ink = [], round = (v) => Math.round(v * 2) / 2
+  const at = (h) => { const b = bend * Math.sin(h * 3.1416); return [x0 + dx * h + dy / len * b, y0 + dy * h - dx / len * b] }
+  // Steep: slices go down, each as wide as he is there. Flat: the other way round. A slice ends where the arm has moved a dot aside.
+  const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)))
+  const put = (a, b, mid, h) => {
+    const slope = Math.min(1, (flat ? Math.abs(dy) : Math.abs(dx)) / Math.max(1, steps)), half = w * (1 + 1.4 * Math.abs(h * 2 - 1) ** 4) * Math.sqrt(1 + slope * slope), from = round(mid - half), size = round(2 * half), l = Math.min(a, b), n = Math.abs(b - a)
+    soft.push(flat ? [l - .5, from - 1, n + 1, size + 2, SOFT] : [from - 1, l - .5, size + 2, n + 1, SOFT]); ink.push(flat ? [l, from, n, size, INK] : [from, l, size, n, INK])
+  }
+  let [px, py] = at(0), sum = 0, n = 0
+  for (let i = 1; i <= steps; i++) {
+    const [x, y] = at(i / steps), aside = flat ? y : x; sum += aside; n++
+    if (i === steps || Math.abs(aside - (flat ? py : px)) >= 1 || n >= 14) { put(flat ? px : py, flat ? x : y, sum / n, (i - n / 2) / steps); px = x; py = y; sum = n = 0 }
+  }
+  for (const [u, v] of [[1, .42], [.8, .72], [.42, 1]]) ink.push([x1 - r * u, y1 - r * v, 2 * r * u, 2 * r * v, INK])
+  soft.push([x1 - r * .88, y1 - r * .88, r * 1.76, r * 1.76, SOFT])
+  return [...soft, ...ink]
+}
+// A bit of him that flew off.
+const gooBit = (x, y, r) => [[x - r * .8, y - r * .8, r * 1.6, r * 1.6, SOFT], [x - r, y - r * .5, 2 * r, r, INK], [x - r * .5, y - r, r, 2 * r, INK]]
+
 // A box as the app takes it. Rows are 16 dots, so it takes three decimals for two boxes to meet.
 const fine = (v) => Math.round(v * 1e3) / 1e3
 const gooPut = (Box) => ([x, y, w, h, colour]) => Box({ position: 'absolute', left: fine(x * DOT), top: fine(y * ROW), width: fine(w * DOT), height: fine(h * ROW), backgroundColor: colour })

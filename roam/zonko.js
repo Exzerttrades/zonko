@@ -34,10 +34,12 @@ const plainly = (dots) => dots.map((c) => PLAIN[c])
 
 // Turned pictures need more room around them.
 const BIG = 76, OFF = { x: BIG / 2 - MID.x, y: BIG / 2 - MID.y }
-function turned(dots, degrees, flip) {
-  const out = new Uint8Array(BIG * BIG), a = degrees * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
+// long: how much longer he is along his way, and so how much thinner across it. way: which way that is, in degrees.
+function turned(dots, degrees, flip, long = 0, way = 0) {
+  const out = new Uint8Array(BIG * BIG), a = degrees * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), wc = Math.cos(way * Math.PI / 180), ws = Math.sin(way * Math.PI / 180), thin = 1 - long * .6
   for (let y = 0; y < BIG; y++) for (let x = 0; x < BIG; x++) {
-    const dx = x + .5 - BIG / 2, dy = y + .5 - BIG / 2
+    let dx = x + .5 - BIG / 2, dy = y + .5 - BIG / 2
+    if (long) { const along = (wc * dx + ws * dy) / (1 + long), across = (wc * dy - ws * dx) / thin; dx = wc * along - ws * across; dy = ws * along + wc * across }
     let u = c * dx + s * dy; const v = Math.floor(c * dy - s * dx + MID.y)
     if (flip) u = -u
     u = Math.floor(u + MID.x)
@@ -98,14 +100,14 @@ function boxes(dots, w, h) {
 
 const LOOKS = ['left', 'right', 'mull', 'right', 'left', 'mull', 'stretch'], ODD = ['melt', 'gum', 'puddle'], CALM = ['left', 'right', 'mull']
 const UNDER = 42                     // this far below the edge of the message box he's out of sight
-const SLOW = ['breathe', 'doze', 'sleep', 'peek', 'melt', 'gum', 'puddle']       // little changes in these, so fewer looks do
+const SLOW = ['breathe', 'doze', 'sleep', 'peek', 'rubber', 'nod', 'work', 'melt', 'gum', 'puddle']       // little changes in these, so fewer looks do
 const SLEEPY = 8 * 60, SHOW_OFF = 6 * 60     // seconds of quiet
 
 const ending = (p) => { const spin = p.acts.at(-1).flips || 0, x = Math.random(); return spin > 2 || (spin > 1 && x < .2) ? 'dizzy' : x < .55 ? 'stick' : x < .8 ? 'wobble' : 'splat' }
 
 class Zonko {
   constructor(surface) {
-    Object.assign(this, { surface, arms: new ZonkoArms.Arms(), clip: 'breathe', flip: false, t: 0, queue: [], solid: [], quiet: 0, next: between(6, 12), lean: 0, tense: 0, heard: null, looks: 0, flees: [], cache: new Map(), covered: 0, edge: 0, top: 0, been: [0, 0, 0, 0], past: [], tossed: [], throws: [], sway: 0, slide: 0, away: false, working: false, roam: true, beat: 34 })
+    Object.assign(this, { surface, arms: new ZonkoArms.Arms(), clip: 'breathe', flip: false, t: 0, queue: [], solid: [], quiet: 0, next: between(6, 12), lean: 0, tense: 0, heard: null, looks: 0, flees: [], cache: new Map(), covered: 0, edge: 0, top: 0, been: [0, 0, 0, 0], past: [], tossed: [], throws: [], sway: 0, slide: 0, away: false, working: false, roam: true, beat: 34, give: spring(0, 520, 17), way: 0, lines: 0, naps: 0, lastTrick: 0, gap: 8, swings: 3 })
   }
   // ---- the page ----
   measure() {
@@ -161,7 +163,7 @@ class Zonko {
     const l = this.away || this.leaving || this.held || this.surface.isMotionReduced || this.y > this.h - HALF + 6 ? null : this.line()      // climbing up from behind the message box he finishes that first
     if (!l) return
     if (this.go) { this.go.let_go?.(); this.go = null }
-    this.job = job; this.fall = this.plan = this.reply = this.pose = this.cheer = null; this.sway = this.slide = this.lean = this.tense = this.vx = this.vy = 0; this.arms.tugs = []; this.lost = 0; this.wake()
+    this.job = job; this.intent = this.feeling = null; this.fall = this.plan = this.reply = this.pose = this.cheer = null; this.sway = this.slide = this.lean = this.tense = this.vx = this.vy = 0; this.arms.tugs = []; this.lost = 0; this.wake()
     this.inside = new Dive(l, { x: this.x, y: this.y }, this.h); this.inside.room = clamp(l.y - this.top - 20, 8, 46)
   }
   // While he's in there: on when the line grows, glad when it worked, and out when it's over or the line is gone.
@@ -221,9 +223,11 @@ class Zonko {
   // ---- moves ----
   play(...moves) { this.clip = moves[0].replace(/[<]/, ''); this.flip = moves[0].endsWith('<'); this.t = 0; this.queue = moves.slice(1); this.from = undefined }
   idle() {
-    if (this.quiet > SLEEPY && !this.working) return this.asleep++ ? (this.asleep % 7 === 0 ? 'peek' : 'sleep') : 'doze'
+    if (this.quiet > SLEEPY && !this.working) return this.asleep++ ? (this.asleep % 9 === 0 ? 'rubber' : this.asleep % 9 === 4 ? 'peek' : 'sleep') : 'doze'
     this.asleep = 0
     if ((this.rested = !this.rested)) return 'breathe'
+    if (this.working && Math.random() < .6) return 'work'
+    if (this.quiet > SLEEPY * .75 && !this.nodded) { this.nodded = true; return 'nod' }       // he can hardly keep his eyes open
     if (this.spot?.hang) return any(CALM)
     if (++this.looks % 5 === 0) return any(ODD.filter((m) => m !== 'puddle' || this.spot?.floor))
     return any(LOOKS)
@@ -239,9 +243,9 @@ class Zonko {
     const next = this.queue.shift() ?? this.idle()
     const rest = this.queue; this.play(next); this.queue = rest
   }
-  wake() { const was = this.asleep > 1; this.quiet = 0; this.asleep = 0; if (was && this.still) this.play('wake') }
+  wake() { const was = this.asleep > 1; this.quiet = 0; this.nodded = false; this.asleep = 0; if (was && this.still) this.play('wake') }
   // ---- getting about ----
-  set(spot, go, after) { this.spot = spot; this.go = go; this.after = after; this.lost = false; this.queue = []; for (const a of this.arms.tugs) a.home = true }
+  set(spot, go, after) { this.intent = this.feeling = null; this.spot = spot; this.go = go; this.after = after; this.lost = false; this.queue = []; for (const a of this.arms.tugs) a.home = true }
   travel(spot) {
     const dx = spot.x - this.x, dy = spot.y - this.y, far = Math.hypot(dx, dy), foot = spot.hang ? 0 : HALF
     if (!spot.hang && !this.spot?.hang && far < 230 && dy > -30 && Math.random() < .5) {
@@ -252,12 +256,42 @@ class Zonko {
     this.set(spot, go, spot.hang ? 'breathe' : 'land')
   }
   band(y) { return clamp(Math.floor((y - this.top) / (this.h - this.top) * 4), 0, 3) }
+  // He sees it before he goes: a look that way, and then off.
+  goSoon(spot) { this.intent = { spot, t: between(.4, .75) }; this.play(spot.x < this.x ? 'left' : 'right') }
   wander() {
-    const all = this.spots().map((p) => ({ p, d: Math.hypot(p.x - this.x, p.y - this.y) })).filter(({ d }) => d > 70)
+    const spots = this.spots(), all = spots.map((p) => ({ p, d: Math.hypot(p.x - this.x, p.y - this.y) })).filter(({ d }) => d > 70)
+    // While Claude writes he watches it, from the last few lines, and keeps to that.
+    const low = Math.max(0, ...this.solid.filter((b) => b.words && b.b < this.h).map((b) => b.b))
+    if (this.working && low) {
+      const by = all.filter(({ p }) => p.on && Math.abs(p.y - low) < 95)
+      if (by.length && (Math.abs(this.y - low) > 95 || Math.random() < .4)) return this.goSoon(any(by).p)
+      if (Math.abs(this.y - low) <= 95) return this.play(any(['work', 'mull', 'left']))
+    }
+    // Reading: down a line at a time, a hop each.
+    if (this.spot.on && !this.spot.hang && this.lines < 5 && Math.random() < .55) {
+      const next = spots.filter((p) => p.on && !p.hang && p.y > this.y + 12 && p.y < this.y + 90 && Math.abs(p.x - this.x) < 420).sort((a, b) => Math.abs(a.x - this.x) - Math.abs(b.x - this.x))[0]
+      if (next) { this.lines++; return this.travel(next) }
+    }
+    this.lines = 0
     // Mostly to where he hasn't been for a while, so he gets the whole height of the chat.
     const pick = all.map((q) => ({ p: q.p, luck: Math.random() ** ((1 + this.been[this.band(q.p.y)] / 8) / (q.p.on ? 3 : 1)) })).sort((a, b) => b.luck - a.luck)[0]
-    if (pick) this.travel(pick.p)
+    if (pick) this.goSoon(pick.p)
   }
+  // A hand on the text next to him, twice.
+  feel(dt) {
+    const f = this.feeling; f.t += dt
+    if (!f.arm) {
+      if (f.t < .5) return
+      const c = { x: this.x, y: this.y }, to = this.solid.filter((b) => b.words).map((b) => ({ x: clamp(c.x, b.l, b.r), y: clamp(c.y, b.t, b.b) })).map((q) => ({ ...q, d: Math.hypot(q.x - c.x, q.y - c.y) })).filter((q) => q.d > 24 && q.d < 110).sort((a, b) => a.d - b.d)[0]
+      if (!to) { this.feeling = null; return }
+      f.to = to; f.arm = this.arms.tug(c, to.x, to.y, .24); f.n = 0; return
+    }
+    if (f.arm.t < 1 || f.arm.hit > .05) return
+    if (++f.n > 1) { f.arm.home = true; this.feeling = null; this.give.s -= 1.6; return }
+    Object.assign(f.arm, { fx: f.to.x + (this.x - f.to.x) * .22, fy: f.to.y + (this.y - f.to.y) * .22, t: 0, time: .16 })
+  }
+  // How long until he's off again. When nobody has done anything for a while he takes it slower.
+  rest() { const slow = this.quiet > 150 ? 2.5 : 1; return this.working ? between(9, 18) : slow * (this.spot.hang ? between(5, 9) : this.spot.floor ? between(2.5, 6) : between(3, 7)) }
   flee() {
     const now = Date.now(); this.flees = [...this.flees.filter((t) => now - t < 15000), now]
     const near = this.flees.length < 3 ? this.spots().sort((a, b) => Math.hypot(a.x - this.x, a.y - this.y) - Math.hypot(b.x - this.x, b.y - this.y))[0] : null
@@ -265,11 +299,11 @@ class Zonko {
   }
   // Tricks are worked out ahead, a little every tick, so he always lands somewhere empty.
   lands() { return this.spots().filter((p) => !p.hang).map((spot) => ({ x: spot.x, y: spot.y, on: spot.on ?? 'floor', spot, w: (spot.on ? 1.5 : 0) - Math.min(2, this.been[this.band(spot.y)] / 30) })) }
-  get box() { return { l: 20, r: this.w - 20, t: this.top + 22, b: this.h - HALF } }
+  get box() { return { on: this.spot?.floor ? 'floor' : '', l: 20, r: this.w - 20, t: this.top + 22, b: this.h - HALF } }
   // Never the same one twice running.
   trick(first) {
-    const weights = { run: 5, keep: 3, chain: 3, wall: 3, giant: 2, sling: 1.5, bounce: 1 }
-    const left = Object.entries(weights).map(([k, n]) => [k, k === first ? 2 : Math.random() ** (1 / (n * (k === this.past[0] ? .02 : k === this.past[1] ? .3 : 1)))]).sort((a, b) => b[1] - a[1]).map(([k]) => k)
+    const weights = { run: 5, keep: 3, chain: 3, wall: 3, giant: 2, sling: 1.5, bounce: 1, zip: 3, yoyo: 2.5, cannon: 2, roll: this.spot.floor ? 3.5 : 0 }
+    const left = Object.entries(weights).filter(([, n]) => n).map(([k, n]) => [k, k === first ? 2 : Math.random() ** (1 / (n * (k === this.past[0] ? .02 : k === this.past[1] ? .3 : 1)))]).sort((a, b) => b[1] - a[1]).map(([k]) => k)
     this.plan = { left: left.slice(0, 4), lands: this.lands(), box: this.box, now: null }
   }
   think() {
@@ -281,7 +315,7 @@ class Zonko {
     // The text moved while he was thinking, so this no longer starts where he is.
     if (best && Math.hypot(p.now.from.x - this.x, p.now.from.y - this.y) > 2) { this.plan = null; this.later = .3; return }
     if (best) { this.x = p.now.from.x; this.y = p.now.from.y }
-    if (best) { this.past = [p.now.kind, ...this.past].slice(0, 2); this.plan = null; this.set(best.land.spot, new ZonkoTricks.Stunt(best), best.end ?? ending(best)); return }
+    if (best) { this.past = [p.now.kind, ...this.past].slice(0, 2); this.lastTrick = 0; this.gap = between(7, 19); this.plan = null; this.set(best.land.spot, new ZonkoTricks.Stunt(best), best.end ?? ending(best)); return }
     const kind = p.left.shift()
     if (kind && p.lands.length) { p.looks = 0; p.now = new ZonkoTricks.Plan(kind, { x: this.x, y: this.y }, p.box, p.lands); return }
     this.plan = null; this.inPlace()       // no room for a big one
@@ -294,8 +328,8 @@ class Zonko {
   }
   // ---- thrown ----
   // What he does with a throw goes by how hard, which way and what's there. He's thrown first and has the idea on the way.
-  thrown(v) {
-    const now = Date.now(), speed = Math.hypot(v.x, v.y), k = Math.min(1, 1200 / speed), from = { x: this.x, y: this.y, vx: v.x * k, vy: v.y * k }, box = this.box, lands = this.lands()
+  thrown(v, mouse) {
+    const now = Date.now(), speed = Math.hypot(v.x, v.y), k = Math.min(1, 1200 / speed), from = { x: this.x, y: this.y, vx: v.x * k, vy: v.y * k }, box = { ...this.box, mouse }, lands = this.lands()
     this.throws = [...this.throws.filter((t) => now - t < 20000), now]
     if (speed < 330 || lands.length < 3) return false
     for (const l of [...lands].sort((a, b) => Math.hypot(a.x - this.x, a.y - this.y) - Math.hypot(b.x - this.x, b.y - this.y)).slice(0, 2)) l.mouse = true       // where your hand is
@@ -334,24 +368,42 @@ class Zonko {
   pointer(e) {
     const x = (e.fine?.x ?? e.x + .5) / DOT, y = (e.fine?.y ?? e.y + .5) / ROW
     if (e.type === 'down' && !this.away && !this.leaving && !this.inside && Math.hypot(x - this.x, y - this.y) < 30) {
-      this.wake(); this.held = { x, y, dx: this.x - x, dy: this.y - y, t: Date.now(), far: 0, vx: 0, vy: 0, at: Date.now() }; return true
+      this.wake(); this.held = { x, y, far: 0 }; return true
     }
     const h = this.held
     if (!h) return false
     if (e.type === 'move') {
-      const now = Date.now(), dt = Math.max(8, now - h.at) / 1000
-      h.vx = h.vx * .5 + (x - h.x) / dt * .5; h.vy = h.vy * .5 + (y - h.y) / dt * .5; h.far += Math.hypot(x - h.x, y - h.y); h.x = x; h.y = y; h.at = now
-      if (h.far > 5 && !h.up) { h.up = true; h.dx = clamp(this.x - x, -24, 24); h.dy = clamp(this.y - y, -24, 24); this.slide = 0; this.leaving = false; this.go = this.fall = this.plan = this.reply = null; for (const a of this.arms.tugs) a.home = true; this.play('air') }
-      if (h.up) { this.x = clamp(x + h.dx, 18, this.w - 18); this.y = clamp(y + h.dy, this.top + 18, this.h - HALF) }
+      h.far += Math.hypot(x - h.x, y - h.y); h.x = x; h.y = y
+      if (h.far > 5 && !h.up) {
+        Object.assign(h, { up: true, cx: this.x, cy: this.y, vx: 0, vy: 0, lean: 0, e: 0, rope: clamp(Math.hypot(x - this.x, y - this.y), 14, 70) })
+        this.slide = 0; this.leaving = false; this.go = this.fall = this.plan = this.reply = this.intent = this.feeling = this.cheer = null; for (const a of this.arms.tugs) a.home = true; this.play('air')
+        h.arm = this.arms.tug({ x: this.x, y: this.y }, x, y, .01); h.arm.t = 1; h.arm.free = true
+      }
     }
     if (e.type === 'up') {
       this.held = null
       if (!h.up) { if (this.still) { if (this.poked && Date.now() - this.poked < 1500) this.trick(); else this.play('poke'); this.poked = Date.now() } return true }
-      const old = Date.now() - h.at > 90
-      const v = { x: old ? 0 : clamp(h.vx, -1400, 1400), y: old ? 0 : clamp(h.vy, -1400, 900) }
-      if (!this.roam || !this.thrown(v)) this.fall = { vx: v.x, vy: v.y, t: 0 }
+      h.arm.home = true; this.lean = h.lean
+      const v = { x: clamp(h.vx, -1500, 1500), y: clamp(h.vy, -1400, 900) }
+      if (!this.roam || !this.thrown(v, { x, y })) this.fall = { vx: v.x, vy: v.y, t: 0 }
     }
     return true
+  }
+  // You hold the end of his arm, and he hangs from it: a weight on something stretchy.
+  swing(dt) {
+    const h = this.held, n = Math.max(1, Math.ceil(dt / .004)), t = dt / n
+    h.rope += (38 - h.rope) * Math.min(1, dt * 5)
+    for (let i = 0; i < n; i++) {
+      const dx = h.x - h.cx, dy = h.y - h.cy, d = Math.hypot(dx, dy) || 1, over = d - h.rope
+      let ax = 0, ay = 2100
+      if (over > 0) { const f = over * 330 - (h.vx * dx + h.vy * dy) / d * 13; ax += dx / d * f; ay += dy / d * f }
+      h.vx = clamp((h.vx + ax * t) * (1 - 2.6 * t), -1900, 1900); h.vy = clamp((h.vy + ay * t) * (1 - 2.6 * t), -1900, 1900)
+      h.cx = clamp(h.cx + h.vx * t, 18, this.w - 18); h.cy = clamp(h.cy + h.vy * t, this.top + 18, this.h - HALF)
+    }
+    const dx = h.x - h.cx, dy = h.y - h.cy, d = Math.hypot(dx, dy), k = Math.min(1, dt * 16)
+    this.x = h.cx; this.y = h.cy; h.lean += (clamp(Math.atan2(dx, -dy) * 57.3, -75, 75) * Math.min(1, d / 24) - h.lean) * k; this.lean = h.lean
+    h.e += (clamp((d - 36) / 150, 0, .3) - h.e) * k; this.give.v = h.e; this.give.s = 0; this.way = Math.atan2(dy, dx) * 57.3
+    Object.assign(h.arm, { x: h.x, y: h.y, taut: Math.min(1, d / 40) })
   }
   drop(dt) {
     const f = this.fall, before = this.y; f.t += dt; f.vy += 1900 * dt; this.x += f.vx * dt; this.y += f.vy * dt
@@ -362,7 +414,16 @@ class Zonko {
     if (!spot && this.y >= this.h - HALF) spot = { x: this.x, y: this.h - HALF, floor: true, behind: this.hits(this.x, this.h - HALF) }
     this.lean = clamp(f.vx / 30, -24, 24)
     if (!spot) return
-    this.spot = spot; this.x = spot.x; this.y = spot.y; this.slide = 0; this.fall = null; this.lost = Boolean(spot.floor && this.x < this.edge); this.play(f.vy > 1150 ? any(['splat', 'dizzy']) : 'land'); this.next = between(10, 20)
+    this.spot = spot; this.x = spot.x; this.y = spot.y; this.slide = 0; this.fall = null; this.give.v = 0; this.give.s = -Math.min(9, f.vy * .009); this.lost = Boolean(spot.floor && this.x < this.edge); this.play(f.vy > 1150 ? any(['splat', 'dizzy']) : 'land'); this.next = between(6, 12)
+  }
+  // Longer when he's quick, and a wobble when he lands, like something made of goo.
+  stretch(dt) {
+    if (this.held?.up) return
+    const v = this.fall ?? (this.go ? this : null), speed = v ? Math.hypot(v.vx || 0, v.vy || 0) : 0
+    this.give.to = speed > 20 ? Math.min(.26, speed / 2700) * (this.pose ? .25 : 1) : 0
+    if (speed > 60) this.way = Math.atan2(v.vy, v.vx) * 57.3
+    this.give.step(Math.min(dt, .05)); this.give.v = clamp(this.give.v, -.24, .34)
+    if (!speed && Math.abs(this.give.v) < .012 && Math.abs(this.give.s) < .1) this.give.v = this.give.s = 0
   }
   // ---- one tick ----
   tick(dt) {
@@ -374,11 +435,12 @@ class Zonko {
     if (this.inside) return this.wade(dt)
     if (this.slide) { const d = Math.abs(this.slide) < .5 ? this.slide : clamp(this.slide * (1 - Math.exp(-dt * 20)), this.go ? -14 : -40, this.go ? 14 : 40); this.slide -= d; this.move(d) }
     const c = { x: this.x, y: this.y, r: 15 }, flew = this.lean || 0
+    this.lastTrick += dt; this.stretch(dt)
     if (this.reply) this.answer()
     if (this.go) {
       const q = this.go.step(dt, c, this.arms)
       // A wall he slides down can end below the top of the message box. He doesn't.
-      this.x = q.x; this.y = this.go.acts && !this.leaving ? Math.min(q.y, this.h - HALF + 2) : q.y; this.vx = q.vx; this.vy = q.vy; this.lean = q.lean ?? clamp((q.vx || 0) / 40, -16, 16); if (!this.go.acts) this.lean = flew + (this.lean - flew) * Math.min(1, dt * 22); this.tense = this.go.tense || 0; this.pose = this.go.pose
+      this.x = q.x; this.y = this.go.acts && !this.leaving ? Math.min(q.y, this.h - HALF + (q.ball ? 5.4 : 2)) : q.y; this.vx = q.vx; this.vy = q.vy; this.lean = q.lean ?? clamp((q.vx || 0) / 40, -16, 16); if (!this.go.acts) this.lean = flew + (this.lean - flew) * Math.min(1, dt * 22); this.tense = this.go.tense || 0; this.pose = this.go.pose
       if (this.go.lost && this.leaving) return this.gone()
       if (this.go.lost) {       // nothing clever came to him
         const { vx, vy } = this.go.s
@@ -394,14 +456,15 @@ class Zonko {
         if (this.spot.under) return this.gone()
         // The place he was going to isn't there any more: down he falls, to whatever is.
         if (Math.hypot(this.spot.x - this.x, this.spot.y - this.slide - this.y) > 14) { this.slide = 0; this.fall = { vx: 0, vy: 0, t: 0 }; return }
-        this.x = this.spot.x; this.y = this.spot.y - this.slide; this.play(this.after || 'land')
+        this.x = this.spot.x; this.y = this.spot.y - this.slide; this.give.v = Math.min(0, this.give.v); this.give.s = -Math.min(9, hard * .009 + 1.5); this.play(this.after || 'land')
         if (this.after === 'stick') this.cheer = { t: 0 }
         if (this.throws.length > 5) { this.throws = []; this.cheer = null; this.queue = ['spike'] }        // that's enough of that
         if (this.spot.hang) this.hangOn(); else if (hard > 500) this.arms.spill(c, 0, -60, 3)
-        this.next = this.working ? between(14, 28) : this.spot.floor ? between(4, 9) : between(7, 16)
+        this.next = this.rest(); this.swings = between(3, 7)
+        if (this.spot.on && !this.spot.hang && this.after === 'land' && Math.random() < .5) this.feeling = { t: 0 }
       }
     } else if (this.fall) { this.clip = 'whee'; this.t = (this.t + dt) % 1; this.drop(dt) }
-    else if (this.held?.up) this.t = (this.t + dt) % 1
+    else if (this.held?.up) { this.t = (this.t + dt) % 1; this.swing(dt) }
     else {
       this.advance(dt)
       this.been[this.band(this.y)] += dt; this.been = this.been.map((n) => n * (1 - dt / 180))
@@ -410,19 +473,24 @@ class Zonko {
         if (!this.cheer.arms && this.cheer.t > .24) this.cheer.arms = [-1, 1].map((k) => this.arms.tug(c, c.x + k * 19, c.y - 21, .13))
         if (this.cheer.t > 1.15) { this.cheer.arms?.forEach((a) => { a.home = true }); this.cheer = null }
       }
+      if (this.feeling) this.feel(dt)
+      // Hanging there, he gives himself a push now and then.
+      if (this.spot.hang && !this.sway && !this.asleep && s.isWindowFocused && (this.swings -= dt) < 0) { this.sway = between(.6, 1); this.swings = this.quiet > 150 ? 20 : between(3, 7) }
       if (this.sway > 0) { this.sway = Math.max(0, this.sway - dt * .5); this.lean = Math.sin(this.sway * 16) * 13 * this.sway ** 2 }
       else if (this.lean) this.lean = Math.abs(this.lean) < 1 ? 0 : this.lean * Math.exp(-dt * 20)
       for (const a of this.arms.tugs) if (a.stay) a.taut = 1
       if (this.later && (this.later -= dt) <= 0) { this.later = 0; this.trick() }
       if (this.plan) this.think()
-      else {
+      else if (this.intent) {
+        if ((this.intent.t -= dt) <= 0) { const { spot } = this.intent; this.intent = null; if (this.free(spot.x, spot.y)) this.travel(spot) }
+      } else {
         // Text where he is? Wait a moment, in case it's only passing, then make room.
         this.covered = this.lost || (!this.spot.behind && this.hits(this.x, this.y, -2)) ? this.covered + dt : 0
         if (this.covered > .35) { this.covered = 0; this.flee() }
-        else if (this.roam && s.isWindowFocused && !this.asleep && (this.next -= dt) <= 0 && !this.queue.length && this.clip === 'breathe') {
+        else if (this.roam && (s.isWindowFocused || this.working) && !this.asleep && (this.next -= dt) <= 0 && !this.queue.length && !this.feeling && (this.clip === 'breathe' || this.clip === 'work')) {
           if (this.quiet > SHOW_OFF && !this.shown) { this.shown = true; this.trick('run') }
-          else if (this.spot.floor && Math.random() < .25) { const left = this.x - 46 > this.edge + 34 && this.free(this.x - 46, this.y), side = this.free(this.x + 92, this.y) ? '' : '<'; if (side && !(left && this.x - 92 > this.edge + 34 && this.free(this.x - 92, this.y))) this.wander(); else this.play(`step${side}`, `step${side}`); this.next = between(7, 15) }
-          else { this.next = 12; if (!this.working && Math.random() < .5) this.trick(); else this.wander() }
+          else if (this.spot.floor && !this.working && Math.random() < .2) { const left = this.x - 46 > this.edge + 34 && this.free(this.x - 46, this.y), side = this.free(this.x + 92, this.y) ? '' : '<'; if (side && !(left && this.x - 92 > this.edge + 34 && this.free(this.x - 92, this.y))) this.wander(); else this.play(`step${side}`, `step${side}`); this.next = between(4, 8) }
+          else { this.next = this.working ? between(9, 18) : 6; if (!this.working && this.lastTrick > this.gap && Math.random() < .6) this.trick(); else this.wander() }
         }
         if (!this.roam && !this.spot.floor && this.still) this.travel(this.home())
       }
@@ -430,42 +498,46 @@ class Zonko {
     }
     this.arms.follow(c, 0, dt); this.arms.work(dt, { x: this.x, y: this.y })
   }
-  gone() { this.go = null; this.away = true; this.leaving = false; this.arms.tugs = []; this.arms.drops = []; this.surface.post({ gone: true }) }
-  get busy() { return !this.still || Boolean(this.inside) || Boolean(this.slide) || Math.abs(this.lean) > 0 || !this.arms.tugs.every((a) => a.stay && a.t === 1 && a.hit <= 0) || this.arms.drops.length > 0 || this.sway > 0 || Boolean(this.plan) || Boolean(this.cheer) || this.clip === 'step' }
+  gone() { this.go = null; this.away = true; this.leaving = false; this.arms.tugs = []; this.arms.drops = []; this.intent = this.feeling = null; this.surface.post({ gone: true }) }
+  get busy() { return !this.still || Boolean(this.inside) || Boolean(this.slide) || Math.abs(this.lean) > 0 || !this.arms.tugs.every((a) => a.stay && a.t === 1 && a.hit <= 0) || this.arms.drops.length > 0 || this.sway > 0 || Boolean(this.plan) || Boolean(this.feeling) || this.give.v !== 0 || Boolean(this.cheer) || this.clip === 'step' }
   // ---- drawing ----
   draw() {
     if (this.inside) return this.drawInside()
     const fast = !this.still
     const { Box } = this.surface.elements, name = this.pose ? 'flip' : this.clip, flip = this.pose ? this.pose.name === 'flipl' : this.flip
     const i = this.pose ? this.pose.frame : pictureAt(name, this.t * 30), lean = Math.round((this.lean || 0) / 3) * 3
-    const press = clamp(Math.abs(this.tense || 0), 0, 1.5), sx = 1 + press * .09, sy = 1 - press * .11
-    const behind = this.solid.filter((s) => s.words && this.x + 28 > s.l && this.x - 26 < s.r && this.y + 20 > s.t && this.y - 34 < s.b)
-    if (this.y > this.h - HALF + 2) behind.push({ l: -1e6, r: 1e6, t: this.h, b: this.h + 200 })      // the message box is in front of him
+    // In the air he's stretched along his way. On his feet the same spring squashes him against the floor.
+    const free = !this.still || this.held?.up, e = this.give.v, long = free ? Math.round(clamp(e, 0, .34) / .06) * .06 : 0, way = long ? (Math.round(this.way / 15) * 15 + 360) % 180 : 0, flat = free ? 0 : Math.round(e / .03) * .03
+    const press = clamp(Math.abs(this.tense || 0), 0, 1.5), sx = (1 + press * .09) * (1 - flat * .6), sy = (1 - press * .11) * (1 + flat)
+    // Hanging from a line he swings under it, not on the spot.
+    const X = this.x - (this.still && this.sway > 0 && this.spot?.hang && !this.spot.hang.x ? lean * .36 : 0)
+    const behind = this.solid.filter((s) => s.words && X + 28 > s.l && X - 26 < s.r && this.y + 20 > s.t && this.y - 34 < s.b)
+    if (this.y > this.h - HALF + 5.5) behind.push({ l: -1e6, r: 1e6, t: this.h, b: this.h + 200 })      // the message box is in front of him
     const paint = (list, ox, oy) => list.map(([x, y, w, h, c]) => Box({ position: 'absolute', left: near((x * sx + ox) * DOT), top: near((y * sy + oy) * ROW), width: near((w * sx + .45) * DOT), height: near((h * sy + .45) * ROW), backgroundColor: COLOURS[fast && c === 1 ? 2 : c] }))
     let body, at
     if (behind.length) {
-      const dots = turned(pictures(name)[i], lean, flip), l = this.x - BIG / 2, t = this.y - BIG / 2
+      const dots = turned(pictures(name)[i], lean, flip, long, way), l = X - BIG / 2, t = this.y - BIG / 2
       for (const s of behind) for (let y = Math.max(0, Math.floor(s.t - t)); y < Math.min(BIG, s.b - t); y++) for (let x = Math.max(0, Math.floor(s.l - l)); x < Math.min(BIG, s.r - l); x++) dots[y * BIG + x] = 0
       body = paint(boxes(fast ? plainly(dots) : dots, BIG, BIG), 0, 0); at = OFF
     } else {
-      const key = `${name}${i}${flip ? '<' : ''}${lean},${sx.toFixed(2)}${fast ? 'f' : ''}`
-      body = this.cache.get(key); at = lean || flip ? OFF : { x: 0, y: 0 }
+      const key = `${name}${i}${flip ? '<' : ''}${lean},${sx.toFixed(2)},${sy.toFixed(2)},${long.toFixed(2)}/${way}${fast ? 'f' : ''}`
+      body = this.cache.get(key); at = lean || flip || long ? OFF : { x: 0, y: 0 }
       if (!body) {
-        const [dots, size, high] = lean || flip ? [turned(pictures(name)[i], lean, flip), BIG, BIG] : [pictures(name)[i], W, H]
+        const [dots, size, high] = lean || flip || long ? [turned(pictures(name)[i], lean, flip, long, way), BIG, BIG] : [pictures(name)[i], W, H]
         // he squashes against the floor, not in the air
         body = paint(boxes(fast ? plainly(dots) : dots, size, high), (MID.x + at.x) * (1 - sx), (MID.y + at.y + HALF) * (1 - sy))
         this.cache.set(key, body); if (this.cache.size > 160) this.cache.delete(this.cache.keys().next().value)
       }
     }
     // His arms and the bits that fly off him, never over the words.
-    const { tugs, drops } = this.arms, me = { x: this.x, y: this.y, r: 9 }, clear = ([x, y, w, h]) => !this.solid.some((s) => s.words && x + w / 2 > s.l && x + w / 2 < s.r && y + h / 2 > s.t && y + h / 2 < s.b)
+    const { tugs, drops } = this.arms, clear = ([x, y, w, h]) => !this.solid.some((s) => s.words && x + w / 2 > s.l && x + w / 2 < s.r && y + h / 2 > s.t && y + h / 2 < s.b)
     const goo = tugs.flatMap((a) => {
-      const d = Math.hypot(a.x - this.x, a.y - this.y) || 1, sag = (1 - (a.taut || 0)) * Math.min(12, d * .12), wave = a.t < 1 ? Math.sin(a.t * 8) * 11 * (1 - a.t) : 0
-      return gooBoxes({ body: me, drops: [{ x: a.x, y: a.y, r: 3.6 + (a.hit || 0) * 1.4, w: 1.7, bend: wave + sag * (a.x - this.x) / d }], box: null }, this.h, Math.max(90, 420 / tugs.length))
+      const d = Math.hypot(a.x - X, a.y - this.y) || 1, sag = (1 - (a.taut || 0)) * Math.min(12, d * .12), wave = a.t < 1 ? Math.sin(a.t * 8) * 11 * (1 - a.t) : 0
+      return gooArm(X, this.y, a.x, a.y, wave + sag * (a.x - X) / d, 1.7, 3.4 + (a.hit || 0) * 1.4)
     })
-    for (const p of drops) goo.push(...gooBoxes({ body: { x: p.x, y: p.y, r: p.r + .6 }, drops: [], box: null }, this.h))
+    for (const p of drops) goo.push(...gooBit(p.x, p.y, p.r + .6))
     const put = gooPut(Box), extra = goo.filter(clear).map(put)
-    return Box({ width: '100%', height: '100%', children: [...extra, Box({ key: 'zonko', position: 'absolute', left: near((this.x - MID.x - at.x) * DOT), top: near((this.y - MID.y - at.y) * ROW), width: near((at === OFF ? BIG : W) * DOT), height: near((at === OFF ? BIG : H) * ROW), children: body })] })
+    return Box({ width: '100%', height: '100%', children: [...extra, Box({ key: 'zonko', position: 'absolute', left: near((X - MID.x - at.x) * DOT), top: near((this.y - MID.y - at.y) * ROW), width: near((at === OFF ? BIG : W) * DOT), height: near((at === OFF ? BIG : H) * ROW), children: body })] })
   }
   // Him and the line as one piece of goo, with the words written on it again, since it covers them.
   drawInside() {
@@ -480,7 +552,7 @@ class Zonko {
     if (ey + 6 < this.h) out.push(Box({ key: 'eyes', position: 'absolute', left: near((g.ex.v + g.gx.v - 12) * DOT), top: near((ey - 8) * ROW), width: near(24 * DOT), height: near(16 * ROW), children: eyes }))
     return Box({ width: '100%', height: '100%', children: out })
   }
-  look() { if (this.inside) return `in${this.inside.time}`; return `${this.x?.toFixed(1)},${this.y?.toFixed(1)},${this.pose ? this.pose.name + this.pose.frame : this.clip + this.flip + pictureAt(this.clip, this.t * 30)},${Math.round((this.lean || 0) / 3)},${(this.tense || 0).toFixed(1)}` }
+  look() { if (this.inside) return `in${this.inside.time}`; return `${this.x?.toFixed(1)},${this.y?.toFixed(1)},${this.pose ? this.pose.name + this.pose.frame : this.clip + this.flip + pictureAt(this.clip, this.t * 30)},${Math.round((this.lean || 0) / 3)},${(this.tense || 0).toFixed(1)},${this.give.v.toFixed(2)}` }
 }
 
 // The app's own words are in narrower letters than his, so they don't always fit. Then what's in brackets goes first, and after that
@@ -530,7 +602,7 @@ export default function Roamer(props, surface) {
       // slower that way, where he used to be somewhere else all of a sudden.
       if (!zonko.drawn && now - last < 1000) return
       const going = zonko.fall ?? (zonko.go ? zonko : null), speed = going ? Math.hypot(going.vx || 0, going.vy || 0) : 0, dt = Math.min(zonko.inside ? .3 : .05, (now - last) / 1000, 34 / Math.max(1, speed))
-      if (!surface.isWindowFocused && zonko.still) { last = now; return }      // nobody's looking
+      if (!surface.isWindowFocused && zonko.still && !zonko.inside && !zonko.working) { last = now; return }      // the person is in another window, and there's nothing to see
       if (!zonko.busy && !zonko.held && now - last < (SLOW.includes(zonko.clip) ? 95 : 40)) return                // sitting still takes fewer looks
       if (zonko.busy) zonko.beat += (clamp(now - last, 20, 140) - zonko.beat) * .12
       const passed = zonko.busy ? dt : Math.min(.25, (now - last) / 1000)

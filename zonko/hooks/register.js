@@ -1,37 +1,33 @@
-import { ANSWERS, answersText } from './answers.js'
 import { canMove, character, linePicture } from './character.js'
-import { addDone, fits, remember, inBrief, recall } from './check.js'
+import { addDone, fits, remember, inBrief, recall, theirs } from './check.js'
 import { ALWAYS, clash, narrowRule } from './classify.js'
 import { did, isPlan, finishText, leftOut, leftText } from './whole.js'
-import { BRIEF_AFTER, briefText, EXTRAS, fresh, helpedText, nextStep, OFFER, PING_AFTER, SAVERS, saw, TEXTS } from './extras.js'
-import { headStart, START } from './headstart.js'
+import { backText, fresh, nextStep, receiptText, saw, TEXTS, undoneText } from './receipt.js'
+import { against, letThrough, ruled } from './ruled.js'
+import { ABOUT, all, helpedText, moved, OFFER, rememberText, settled, TITLE, WORK } from './work.js'
+import { headStart } from './headstart.js'
 import { blind, edited, freshProof, ran, sendBack, unproven } from './proof.js'
 import { freshRider, inLineOf, off, ride, widthOf } from './rider.js'
 import { behind, installs } from './scripts.js'
-import { shorter, viewing } from './shorter.js'
 import { freshStuck, stuck, stuckText } from './stuck.js'
-import { before, copiesText, keep, nameOf, restore } from './undo.js'
+import { before, copiesText, keep, nameOf, restore, undoEdits } from './undo.js'
 
 const PANE = 'zonko'
 const TIMES = [[1, 'Once'], [2, 'Twice'], [3, 'Three times']]
-// Knowing Claude Code well only changes where setup begins. The always-ask groups are the same for everyone.
-const LEVELS = {
-  new: { title: "I'm new to it", times: 3, start: { checks: false, docs: false }, answers: {} },
-  daily: { title: 'I use it most days', times: 1, start: { checks: true, docs: true }, answers: { small: true, onward: true, together: true } },
-}
 const WORDS = { once: 1, twice: 2, three: 3, 1: 1, 2: 2, 3: 3 }
 const PEOPLE = ['composer', 'bridge', 'sdk'] // typed on this computer, from a phone or browser, or in the desktop app
 const CHANGED = { decision: 'ask', reason: 'This script changed since you allowed it' }
 const LEARNING_MODES = ['default', 'acceptEdits']
 const MANY = 5 // pop-ups in one session before he offers to cut them
 
-let setup = null // { level, times, always: { money: true, ... }, start: { checks, docs }, answers: { small: true, ... }, own: [text] } once the person has pressed Start
-let draft = { level: null, times: null, check: false, start: { ...LEVELS.new.start }, answers: {}, own: [], extras: {}, always: Object.fromEntries(ALWAYS.map((a) => [a.id, true])) }
+let setup = null // { times, check, tells, always: { money: true, ... }, extras: { stuck, proof, whole }, hidden, stay } once the person has pressed Start. Before 0.17 also start, answers and own
+let draft = { times: null, check: false, extras: {}, always: Object.fromEntries(ALWAYS.map((a) => [a.id, true])) }
 let learned = [] // [{ rules, label, cwd, texts }], texts being what each script or file said when it was allowed
 let here = '' // the project this session is in
 let begun = false // whether the person has written, after which the project is settled
-let told = '' // the standing answers Claude was last given in this session
-let more = false // whether setup shows the head start and standing answers
+let rules = [] // what the person ruled out in this chat, like "don't touch the config"
+let undone = null // { names, again } once a button put files back, until Claude has been told
+let busy = false // whether Claude is in the middle of a turn
 let offer = null // the head start waiting for a yes in this project
 let skipped = new Set() // labels in that offer the person has unticked
 let news = null // the rule just learned, shown above the prompt until dismissed
@@ -63,15 +59,13 @@ let log = fresh() // what happened since the person last wrote, in memory only
 let acts = [] // what Claude did since the person last wrote, for the look back at the end
 let refused = false // the person said no to something in this turn, so of course it isn't done
 let turnOf = 0 // goes up with every message, so a late answer isn't shown under the wrong one
-let tip = null // { text, kind, label } above the message box: the summary, and the next step if there is one
-let pingTimer = null
+let tip = null // { text, kind, label, undo } above the message box: the receipt, and the next step if there is one
 let proof = freshProof() // what really ran this session, to hold a "done" against
 let seen = freshStuck() // which errors came back since the person last wrote
-let helped = { left: 0, stuck: 0, sent: 0 } // this session: characters cut, times he stepped in, times he sent Claude back
+let helped = { stuck: 0, sent: 0 } // this session: times he stepped in, times he sent Claude back
 let holding = null // { id, text } while a question he raised is open: the app's own pop-up doesn't say why
 const whys = [] // { id, tool, what, text } for what he stopped, until the person is asked
-let better = false // whether the one offer of those three is showing
-let cuts = 0
+let better = false // whether the one offer to check the work is showing
 const rider = freshRider() // which command's line he's in, and what he does there
 const rows = new Map() // tool_use_id -> whether its line is on screen, for the lines the app has drawn
 let saved = { rules: [], at: 0 } // the rules saved last, which Claude Code reads about a second later
@@ -106,11 +100,13 @@ function react($, next) {
   $.ui.invalidate('ui.render')
 }
 
-// He stopped this one, so he stays by the question and says why until it's answered.
+// He stopped this one. Once the question is really there he sits by it and says why until it's answered. Until then he stays where
+// he is: in Auto mode Claude Code still looks at it first, which takes seconds, and when it says no there's no question at all.
 function stopped($, e, text) {
   whys.push({ id: e.tool_use_id, tool: e.tool, what: target(e.input), text })
   if (whys.length > 20) whys.shift()
-  react($, 'alert')
+  const call = calls.get(e.tool_use_id)
+  if (call) call.stopped = text
 }
 function hold($, tool, input) {
   const i = whys.findIndex((w) => w.tool === tool && w.what === target(input))
@@ -121,6 +117,10 @@ function hold($, tool, input) {
   at = null // out in the chat he's gone while a question is open, so he sits by it, and climbs up again after
   if (!visible() || !(floats || rows.get(holding.id))) $.ui.log(`Zonko stopped this one: ${holding.text}`)
   react($, 'alert')
+  // The app has already taken away what floated over the chat, so there's no climbing down to wait for.
+  tucking?.cancel()
+  if (!rider.state) tucked = true
+  $.ui.invalidate('ui.render')
 }
 const SEAT = { columns: 15, rows: 6 } // his place beside a question, in the cells roamer.js counts in
 function letGo($, id) {
@@ -322,11 +322,14 @@ async function undo($, item) {
 async function makeOffer($, asked = false) {
   offer = null
   skipped = new Set()
-  if (!setup || !here || (!asked && (!setup.start || (await $.store.get(startKey(here)))))) return
+  // It belongs to the cautious mode. Someone who ticked or unticked it before 0.17 keeps that.
+  const auto = setup && (setup.start ?? { checks: !setup.check, docs: !setup.check })
+  if (!setup || !here || (!asked && (!(auto.checks || auto.docs) || (await $.store.get(startKey(here)))))) return
   const known = rulesIn(here)
-  const picked = asked ? { checks: true, docs: Boolean(setup.start?.docs) } : setup.start
+  const picked = asked ? { checks: true, docs: Boolean(auto.docs) } : auto
   const items = (await headStart($, here, picked)).filter((item) => item.rules.some((r) => !known.includes(r) && !clash(r, known)))
-  if (items.length) offer = items
+  // Docs sites alone aren't worth a question of their own.
+  if (items.length && (asked || setup.start || items.some((item) => item.texts))) offer = items
 }
 
 // The desktop app starts Claude Code ahead of time and moves it into the project's folder later, so the folder at the start can be
@@ -405,7 +408,7 @@ const STANDARD = () => ({ check: true, tells: true, always: always(false) })
 const CAUTIOUS = () => ({ check: false, tells: false, always: always(true) })
 
 // Said before the press that turns it on, never after.
-const DISCLOSE = "In Auto mode Claude runs commands and edits files without asking, and that can include deleting and publishing. I'll stop it when I see it about to spend money. If a command does something else you didn't ask for, it still runs and I tell you after. I don't check reading files or edits in your project. A sent message can't be taken back. To tell, Claude Haiku reads your last few messages and the scripts Claude runs, on your own Claude plan. It can miss things."
+const DISCLOSE = "In Auto mode Claude runs commands and edits files without asking, and that can include deleting and publishing. I'll stop it when I see it about to spend money. If a command does something else you didn't ask for, it still runs and I tell you after. I don't check reading files, or edits in your project unless you said not to touch a file. A sent message can't be taken back. To tell, Claude Haiku reads your last few messages and the scripts Claude runs, on your own Claude plan. It can miss things."
 const ASKS_FIRST = "Auto mode does the routine work. I stop it for money and for things you didn't ask for. To tell, Claude Haiku reads your last few messages and the scripts Claude runs, on your own Claude plan. It can miss things."
 const CHANGE = "New: I can stop Claude only for money. Things you didn't ask for would then run, even deleting or sending, and I'd tell you after. A sent message can't be taken back."
 const SWITCH = 'Last step: under the message box, click Manual and pick Auto.'
@@ -415,6 +418,7 @@ async function goStandard($) {
   await freshen($)
   await start($, { ...draft, times: draft.times ?? 2, ...STANDARD() })
   fewer = 'switch'
+  await offerWork($)
   $.ui.invalidate('ui.render')
 }
 
@@ -438,24 +442,26 @@ const checkText = () => {
   return `I check what Auto mode runs against what you asked for. This session ${quiet} ran without a pop-up, and I brought you ${asked}.${blind ? ` I couldn't check ${blind}, so Auto mode decided alone.` : ''}${last.length ? `\n${last.map((l) => `- ${l}`).join('\n')}` : ''}\nTo be asked more, type /zonko cautious.`
 }
 
+// Asked once, with what it costs. Whoever has any of it on already gets asked by moved() instead.
+async function offerWork($) {
+  better = Boolean(setup) && !WORK.some(has) && !(await $.store.get('better'))
+}
+
 async function begin($, choice) {
   await start($, choice)
+  await offerWork($)
   if (setup.check) { $.ui.toast('Saved. Auto mode does the routine work, and I stop it for money.', { timeoutMs: 9000 }); return }
   $.ui.toast(`On. After you allow the same thing ${often(setup.times)}, Claude stops asking about it. I learn in Manual and Accept edits mode.`, { timeoutMs: 9000 })
 }
 
 const often = (times) => TIMES[times - 1][1].toLowerCase()
-const chosen = (list, picked) => {
-  const on = list.filter((a) => picked[a.id]).length
-  return on ? `${on} of ${list.length} on` : 'off'
-}
 const listText = () => (learned.length
   ? `Claude doesn't ask about:\n${learned.map((l, i) => `${i + 1}. ${l.label}, in ${l.cwd}`).join('\n')}\nTake one back with /zonko undo 1, or everything with /zonko undo all.`
   : 'Nothing learned yet.')
 const statusText = () => {
   if (!setup) return 'Zonko is off. For few pop-ups, type /zonko auto. To be asked first and have me learn from your yeses, type /zonko once, /zonko twice or /zonko three.'
   const groups = ALWAYS.filter((a) => a.id === 'money' || setup.always[a.id]).map((a) => a.title.toLowerCase())
-  return `${setup.check ? `On. Auto mode does the routine work. ${setup.tells ? "I stop it for money, and tell you after if it did something you didn't ask for." : "I stop it for money and for things you didn't ask for."} In Manual, Claude stops asking after you allow the same thing ${often(setup.times)}.` : `On. Claude stops asking after you allow the same thing ${often(setup.times)}. Answer with a one-time Yes, not “Always allow”.`} ${groups.length ? `Always asks about: ${groups.join(', ')}.` : 'No always-ask groups are ticked. They are still never learned.'}${offer ? `\nFor a head start in this project, ${offer.map((i) => i.label).join(', and ')}, type /zonko start.` : ''}\n${listText()}${setup.check ? `\n${checkText()}` : ''}${helpedText(helped) ? `\nThis session I ${helpedText(helped)}.` : ''}`
+  return `${setup.check ? `On. Auto mode does the routine work. ${setup.tells ? "I stop it for money, and tell you after if it did something you didn't ask for." : "I stop it for money and for things you didn't ask for."} In Manual, Claude stops asking after you allow the same thing ${often(setup.times)}.` : `On. Claude stops asking after you allow the same thing ${often(setup.times)}. Answer with a one-time Yes, not “Always allow”.`} ${groups.length ? `Always asks about: ${groups.join(', ')}.` : 'No always-ask groups are ticked. They are still never learned.'} ${TITLE} is ${workState()}.${offer ? `\nFor a head start in this project, ${offer.map((i) => i.label).join(', and ')}, type /zonko start.` : ''}\n${listText()}${setup.check ? `\n${checkText()}` : ''}${helpedText(helped) ? `\nThis session I ${helpedText(helped)}.` : ''}`
 }
 
 // The same controls by typing, for a phone or any place that doesn't draw the panel.
@@ -465,19 +471,8 @@ async function typed($, words, args) {
     await start($, { ...draft, times: WORDS[word] })
     return statusText()
   }
-  if (Object.hasOwn(LEVELS, word)) {
-    const { times, start: picked, answers } = LEVELS[word]
-    await start($, { ...draft, level: word, times, start: { ...picked }, answers: { ...answers } })
-    return statusText()
-  }
-  if (word === 'answer') {
-    if (!setup) return statusText()
-    const text = args.slice('answer'.length).trim()
-    if (text.length > 300) return 'Keep it under 300 characters.'
-    if (which === 'clear' && words.length === 2) await start($, { ...draft, answers: {}, own: [] })
-    else if (text) await start($, { ...draft, own: [...draft.own, text] })
-    return answersText(setup.answers ?? {}, setup.own ?? []) || 'No standing answers. Add one like this: /zonko answer Use TypeScript for new files.'
-  }
+  if (word === 'daily' || word === 'new') return 'That question is gone. Pick /zonko auto for few pop-ups, or /zonko once, twice or three to be asked first.'
+  if (word === 'answer') return 'Standing answers are gone from Zonko. Tell Claude to remember it instead, like this: remember that I want TypeScript for new files.'
   if (word === 'start') {
     if (which === 'yes') return (await answerOffer($, true)) ? listText() : 'Type /zonko start first, to see what it would allow.'
     if (!setup) return statusText()
@@ -496,11 +491,15 @@ async function typed($, words, args) {
     await start($, { ...draft, times: draft.times ?? 2, ...CAUTIOUS() })
     return `Cautious. ${ALWAYS.map((a) => a.title).join(', ')} always ask. If the label under the message box says Auto, click it and pick Manual to be asked about the rest too.`
   }
-  if (word === 'extras') {
+  if (word === 'check' || word === 'extras') {
     if (!setup) return statusText()
-    const list = EXTRAS.filter((a) => a.id === which || which === 'on' || which === 'off')
-    if (list.length) await start($, { ...setup, extras: { ...setup.extras, ...Object.fromEntries(list.map((a) => [a.id, which === 'on' || (which !== 'off' && !has(a.id))])) } })
-    return `${EXTRAS.map((a) => `${has(a.id) ? '[x]' : '[ ]'} ${a.id}: ${a.title}, ${a.text}`).join('\n')}\nSwitch one with its name, like /zonko extras next, or all with /zonko extras on or off.`
+    if (which === 'on' || which === 'off') {
+      await $.store.set('better', which === 'on' ? 'yes' : 'no')
+      better = false
+      await start($, { ...setup, extras: { ...setup.extras, ...all(which === 'on') }, kept: undefined })
+      return `${TITLE} is ${which}.`
+    }
+    return `${TITLE} is ${workState()}. ${OFFER}\nTurn it on with /zonko check on, or off with /zonko check off.`
   }
   if (word === 'show') {
     show($)
@@ -524,11 +523,16 @@ async function typed($, words, args) {
     tip = null
     better = false
     extra = []
-    answered()
+    rules = []
     await $.store.delete('setup')
     read = 'null'
     $.ui.invalidate('ui.render')
     return `Off. I no longer check, ask or learn anything.${auto ? ' Auto mode is still on: to be asked again, click Auto under the message box and pick Manual.' : ''}${learned.length ? ' What I already learned still applies. Take it all back with /zonko undo all.' : ''}`
+  }
+  if (word === 'undo' && which === 'job') {
+    if (!undoable()) return 'There are no file edits from a last job to undo in this chat. /zonko restore lists older copies.'
+    await undoJob($)
+    return tip?.text ?? 'Done.'
   }
   if (word === 'undo') {
     const items = which === 'all' ? [...learned] : [learned[Number(which) - 1]].filter(Boolean)
@@ -537,40 +541,58 @@ async function typed($, words, args) {
     for (const item of items) if (await undo($, item)) done += 1
     return `Took back ${done} of ${items.length}.`
   }
-  return 'Try /zonko once, twice, three, new, daily, start, answer, list, auto, cautious, show, trick, stay, roam, undo 1, undo all, restore, extras or off.'
+  return 'Try /zonko auto, cautious, once, twice, three, check, start, list, undo job, undo 1, undo all, stay, roam, show, trick or off.'
 }
 
 const has = (id) => Boolean(setup?.extras?.[id])
+const workState = () => { const on = WORK.filter(has).length; return on === WORK.length ? 'on' : on ? 'partly on' : 'off' }
 
-// Sent when the person presses a button, so it's their word.
-async function tell($, kind) {
-  const answering = tip?.answer ?? ''
-  const text = tip?.say ?? TEXTS[kind]
-  tip = null
-  $.ui.invalidate('ui.render')
-  asks = remember(asks, text, answering)
+// A new job starts with the person's next message, or with a button that stands for one.
+function newJob() {
   acts = []
   refused = false
+  extra = []
   turnOf += 1
-  await $.prompt.submit({ text, ...(kind === 'loop' && { wait: false }) })
+  tip = null
+  if (!busy) log = fresh(log.dirty)
+}
+
+// Sent when the person presses a button, so it's their word.
+async function tell($, text) {
+  newJob()
+  $.ui.invalidate('ui.render')
+  asks = remember(asks, text)
+  const { say, names } = withUndone(text)
+  await $.prompt.submit({ text: say })
+  if (undone?.names === names) undone = null
+}
+const withUndone = (text) => ({ say: undone ? `${undoneText(undone.names, undone.again)}\n\n${text}` : text, names: undone?.names })
+
+const undoable = () => log.edits.some((x) => x.id)
+
+// Puts the last job's file edits back, or Claude's version again. Another press turns it around.
+async function undoJob($) {
+  const { edits, again } = log
+  log.again = !again
+  log.edits = []
+  const { done: names, left, back } = await undoEdits($, here, edits)
+  log.edits = back
+  log.files.clear()
+  for (const { path } of back) edited(proof, path)
+  if (names.length) undone = undone && undone.again !== again ? null : { names, again }
+  tip = { text: backText({ done: names, left }, again), undo: back.length ? (again ? 'Undo again' : "Bring Claude's edits back") : '' }
+  react($, 'notice')
 }
 
 async function hasTests($) {
   try { const { test } = JSON.parse(await $.fs.read('package.json')).scripts ?? {}; return Boolean(test) && !/no test specified/.test(test) } catch { return false }
 }
 
-// Something is waiting for the person. If it still is in a minute, their own notifications say so.
-function pingLater($, text) {
-  pingTimer?.cancel()
-  pingTimer = has('ping') ? $.clock.after(PING_AFTER, () => { pingTimer = null; $.ui.notify(text, { title: 'Zonko', key: 'waiting' }).catch(() => {}) }) : null
-}
-const answered = () => { pingTimer?.cancel(); pingTimer = null }
-
 const SHELLS = ['Bash', 'PowerShell']
 const OUTSIDE = /^mcp__.*(?:run|exec|test|build|browser|shell|command|terminal|navigate|click|preview|script)|^(?:Skill|Workflow)$/i
 
-// What the three savers do with one finished call. Whatever goes wrong here, Claude gets the result as it was.
-async function save($, e, result) {
+// What he takes from one finished call. Whatever goes wrong here, Claude gets the result as it was.
+async function follow($, e, result) {
   if (!setup || result.deny) return result
   const worked = !result.isError
   const no = /doesn't want to (?:proceed|take)|interrupted by user/i.test(result.text ?? '')
@@ -590,24 +612,14 @@ async function save($, e, result) {
     }
   }
 
-  const { result: out } = result
-  if (!has('shorter') || !worked || !command || viewing(command) || typeof out?.stdout !== 'string' || out.isImage || out.interrupted || out.persistedOutputPath || out.backgroundTaskId) return result
-  const cut = shorter(out.stdout)
-  if (!cut) return result
-  // Nothing goes unless Claude can still get at all of it.
-  const { scratchpadDir } = await $.session.info()
-  if (!scratchpadDir) return result
-  const path = `${scratchpadDir.replace(/[\\/]$/, '')}/zonko-full-output-${Date.now()}-${++cuts}.txt`
-  await $.fs.write(path, out.stdout)
-  helped.left += cut.left
-  return { result: { ...out, stdout: `${cut.text}\n[Zonko, a plugin the user turned on, left out repeats and progress lines only. All of it: ${path}]` }, ...(result.context && { context: result.context }) }
+  return result
 }
 
 async function answerBetter($, yes) {
   better = false
   await $.store.set('better', yes ? 'yes' : 'no')
   await freshen($)
-  if (yes && setup) await start($, { ...setup, extras: { ...setup.extras, ...Object.fromEntries(SAVERS.map((id) => [id, true])) } })
+  if (yes && setup) await start($, { ...setup, extras: { ...setup.extras, ...all(true) } })
   $.ui.invalidate('ui.render')
 }
 
@@ -617,18 +629,31 @@ async function lookBack($, e) {
   const mine = turnOf
   const missing = await leftOut($, asks, acts, e.answer)
   if (mine !== turnOf || !missing?.length || !has('whole')) return
-  tip = { text: [tip && !tip.kind ? tip.text : '', leftText(missing)].filter(Boolean).join(' '), kind: 'whole', label: 'Ask Claude to finish', say: finishText(missing) }
+  tip = { text: [tip?.text, leftText(missing)].filter(Boolean).join(' '), kind: 'whole', label: 'Ask Claude to finish', say: finishText(missing), undo: tip?.undo }
   react($, 'notice')
   $.ui.invalidate('ui.render')
 }
 
+// The receipt. Shown once: a turn that added nothing doesn't bring it back after an OK.
 async function afterTurn($, e) {
-  if (!SAVERS.some(has) && !(await $.store.get('better'))) better = true
-  const step = has('next') ? nextStep(log, await hasTests($), e.answer) : null
-  const text = has('brief') && e.durationMs >= BRIEF_AFTER ? briefText(log, e.durationMs) : ''
-  if (step || text) tip = { text: [text, step?.text].filter(Boolean).join(' '), kind: step?.kind, label: step?.label, answer: step?.kind === 'on' ? e.answer : '' }
-  if (e.durationMs >= BRIEF_AFTER) pingLater($, `Claude is done. ${briefText(log, e.durationMs)}`)
+  if (e.reason === 'answer' && !better) await offerWork($)
+  const text = receiptText(log, e.durationMs, (path) => nameOf(path, here))
+  const now = `${log.ran}|${log.edits.length}|${log.files.size}|${log.tests}`
+  if (!text || now === log.shown) return
+  log.shown = now
+  const step = nextStep(log, await hasTests($))
+  tip = { text, kind: step?.kind, label: step?.label, say: TEXTS[step?.kind], undo: undoable() ? 'Undo the file edits' : '' }
   $.ui.invalidate('ui.render')
+}
+
+// For someone who updated: what they had on that is different now.
+async function answerMoved($, id, yes) {
+  await freshen($)
+  if (!setup) return
+  const text = id === 'answers' && yes ? rememberText(setup) : ''
+  if (id === 'work') await $.store.set('better', yes ? 'yes' : 'no')
+  await start($, settled(setup, id, yes))
+  if (text) await tell($, text)
 }
 
 const openPane = async ($) => { await freshen($); return $.ui.open({ id: PANE, title: 'Zonko', focus: true, closeOnEscape: true, rows: 30 }) }
@@ -641,7 +666,9 @@ export function register(on) {
     here = e.cwd ?? ''
     begun = false
     calls.clear()
-    told = ''
+    rules = []
+    undone = null
+    busy = false
     loose = false
     grounded = false
     long = false
@@ -658,14 +685,13 @@ export function register(on) {
     log = fresh()
     proof = freshProof()
     seen = freshStuck()
-    helped = { left: 0, stuck: 0, sent: 0 }
+    helped = { stuck: 0, sent: 0 }
     better = false
     holding = null
     whys.length = 0
     off(rider)
     rows.clear()
     tip = null
-    answered()
     fewer = null
     careful = false
     await bringUpToDate($)
@@ -692,33 +718,32 @@ export function register(on) {
     return { text: statusText() }
   })
 
-  // Claude gets the standing answers with the person's first message, and again if they change.
   on('prompt.submit', async ($, e, next) => {
     if (!begun || PEOPLE.includes(e.origin?.kind)) await settle($)
     begun = true
     await freshen($)
     if (PEOPLE.includes(e.origin?.kind)) {
-      answered()
-      tip = null
-      log = { ...fresh(), dirty: log.dirty, tests: log.tests }
+      newJob()
       seen = freshStuck()
       proof.sent = 0
       letGo($)
     }
-    if (PEOPLE.includes(e.origin?.kind)) { acts = []; refused = false; extra = []; turnOf += 1 }
-    if ((setup?.check || has('whole')) && PEOPLE.includes(e.origin?.kind) && !e.command && !e.isMeta) {
+    if (setup && PEOPLE.includes(e.origin?.kind) && !e.command && !e.isMeta) {
       // An older chat that's opened again, or an update of this plugin: he doesn't know what was asked before, and "do it all again" would mean nothing.
       const fresh = !asks.length
       const before = await $.session.messages({ last: fresh ? 400 : 6 }).catch(() => [])
-      if (fresh && Array.isArray(before)) asks = recall(before, e.text)
+      if (fresh && Array.isArray(before)) {
+        asks = recall(before, e.text)
+        try { rules = theirs(before).reduce(ruled, rules) } catch { /* the message goes on either way */ }
+      }
+      try { rules = ruled(rules, e.text) } catch { /* the same */ }
       const answering = Array.isArray(before) ? before.filter((m) => m.role === 'assistant' && m.text).at(-1)?.text : ''
       asks = remember(asks, e.text, answering)
     }
-    const text = setup ? answersText(setup.answers ?? {}, setup.own ?? []) : ''
-    if (!PEOPLE.includes(e.origin?.kind) || e.command || text === told) return next(e)
-    const news = text || 'My standing preferences from the Zonko plugin no longer apply.'
-    const result = await next({ ...e, context: [...(e.context ?? []), news] })
-    if (!result.drop) told = text
+    if (!undone || !PEOPLE.includes(e.origin?.kind) || e.command) return next(e)
+    const told = undone
+    const result = await next({ ...e, context: [...(e.context ?? []), undoneText(told.names, told.again)] })
+    if (!result.drop && undone === told) undone = null
     return result
   })
 
@@ -738,7 +763,15 @@ export function register(on) {
     // Looking at release notes isn't releasing. Reading a password file still counts.
     const harmless = e.isReadOnly && group !== 'secrets'
     // Money can't be switched off.
-    if (!(group === 'money' || setup.always[group]) || harmless || verdict.decision === 'deny') return changed ? CHANGED : verdict
+    if (!(group === 'money' || setup.always[group]) || harmless || verdict.decision === 'deny') {
+      const file = ['Edit', 'Write', 'NotebookEdit'].includes(e.tool) && verdict.decision !== 'deny' ? String(e.input?.file_path ?? e.input?.notebook_path ?? '') : ''
+      const found = file && rules.length ? against(rules, file, here) : null
+      if (!found) return changed ? CHANGED : verdict
+      const call = calls.get(e.tool_use_id)
+      if (call) Object.assign(call, { rule: found.rule, file, said: found.text })
+      stopped($, e, `you said ${found.text}.`)
+      return { decision: 'ask', reason: `Zonko: You said ${found.text}` }
+    }
     const why = `${group === 'money' ? `${where ? `${where.split(/[\\/]/).pop()} looks like it spends money` : 'this looks like it spends money'}` : 'you chose to be asked'}`
     stopped($, e, group === 'money' ? `${why}.` : `${ALWAYS.find((a) => a.id === group).title}: ${why}.`)
     // An ask from here goes to the person even in Auto mode, where Claude Code would otherwise settle its own asks.
@@ -752,11 +785,16 @@ export function register(on) {
   // What Auto mode refuses stays refused. What it allows runs, unless it spends money. Anything else that isn't part
   // of what the person asked for is told to them once it has run.
   on('tool.judge', async ($, e, next) => {
-    if (!setup?.check) return next(e)
+    if (!setup?.check) {
+      const verdict = await next(e), text = calls.get(e.tool_use_id)?.stopped
+      return text && verdict.decision === 'allow' ? { decision: 'ask', reason: `Zonko: ${text}` } : verdict
+    }
     if (fewer !== 'quieter') fewer = null
     const { texts } = calls.get(e.tool_use_id) ?? await behind($, e.tool, e.input, here)
     const [verdict, found] = await Promise.all([next(e), fits($, asks, e.tool, e.input, texts, done)])
     if (verdict.decision !== 'allow') return verdict
+    const held = calls.get(e.tool_use_id)?.stopped
+    if (held) return { decision: 'ask', reason: `Zonko: ${held}` }
     if (!found) {
       // Auto mode's own check still stands, but the person should know that this one is missing.
       checked.blind += 1
@@ -786,7 +824,11 @@ export function register(on) {
   // Fires only when a person is about to be asked. Never answers for them.
   on('classic.PermissionRequest', async ($, e, next) => {
     const answer = await next(e)
-    if (setup && !answer?.decision) { hold($, e.tool_name, e.tool_input); log.asked += 1; pingLater($, 'Claude is waiting for your answer.') }
+    if (setup && !answer?.decision) {
+      hold($, e.tool_name, e.tool_input)
+      const call = [...calls.values()].find((c) => !c.shown && c.tool === e.tool_name && target(c.input) === target(e.tool_input))
+      if (call) call.shown = true
+    }
     if (setup && !setup.check && LEARNING_MODES.includes(e.permission_mode) && !answer?.decision) {
       popups += 1
       if (popups === MANY && !(await $.store.get('fewer'))) { fewer = 'offer'; $.ui.invalidate('ui.render') }
@@ -806,12 +848,16 @@ export function register(on) {
     if (rider.id === e.tool_use_id || rider.next?.id === e.tool_use_id) goInto($, e.tool_use_id, result.deny || result.isError ? 'out' : 'ok')
     const call = calls.get(e.tool_use_id)
     calls.delete(e.tool_use_id)
-    answered()
     const worked = !result.deny && !result.isError
     if (setup && call) saw(log, { tool: call.tool, what: String(target(call.input)), worked, isTest: ['Bash', 'PowerShell'].includes(call.tool) && TESTS.test(String(call.input.command ?? '').trim()) })
-    if (has('next') && log.fails.n >= 3 && tip?.kind !== 'loop') { tip = nextStep(log, false); react($, 'alert') }
+    // Auto mode refused it before the person was asked. Without a word from him nobody would know that he had stopped it too.
+    if (call?.rule && !worked && !call.shown) {
+      $.ui.toast(`You said ${call.said}, so I stopped Claude from changing ${nameOf(call.file, here)}. Nothing was changed.`, { timeoutMs: 9000 })
+      react($, 'notice')
+    }
+    // Allowed at the pop-up, so this file is fine from now on.
+    if (call?.rule && worked) rules = letThrough(rules, call.rule, call.file)
     if (odd.has(e.tool_use_id)) {
-      log.odd += 1
       const why = odd.get(e.tool_use_id)
       odd.delete(e.tool_use_id)
       // Said once it has really run, and only then.
@@ -825,7 +871,10 @@ export function register(on) {
     if (setup?.check && worked && call) done = addDone(done, call.tool, target(call.input))
     // A copy that can't be kept never gets in the way of the edit, but the person should know once.
     if (copy && worked) {
-      const no = copy.no ?? await keep($, copy, here).then(() => null, () => 'saving it failed')
+      let id = null
+      const no = copy.no ?? await keep($, copy, here).then((made) => { id = made; return null }, () => 'saving it failed')
+      if (log.again) Object.assign(log, { edits: [], again: false }) // new work after an undo
+      if (id || no) log.edits.push({ path: copy.path, id })
       if (no && !uncopied) {
         uncopied = true
         $.ui.toast(`I have no copy of ${nameOf(copy.path, here)} to undo this change: ${no}.`, { timeoutMs: 9000 })
@@ -833,12 +882,12 @@ export function register(on) {
     }
     // A no comes back as an error too, so only something that ran and worked counts as a yes.
     // In another folder than the project's, the same words can start something else, so nothing is learned from it.
-    if (setup && call?.asked && !call.group && !call.moved && worked) {
+    if (setup && call?.asked && !call.group && !call.rule && !call.moved && worked) {
       const found = narrowRule(call.tool, call.input, here)
       if (found) await approved($, found, here, call.entries)
     }
     if (mood === 'waiting' && worked && call && !e.agentId && ['Bash', 'PowerShell'].includes(call.tool) && !call.input.run_in_background && TESTS.test((call.input.command ?? '').trim())) celebrate($, 'tests')
-    return save($, e, result).catch(() => result)
+    return follow($, e, result).catch(() => result)
   })
 
   // Claude is about to stop. If it says something passed and the list says otherwise, it goes back to look, once for each message.
@@ -856,6 +905,7 @@ export function register(on) {
 
   on('turn.start', async ($, e, next) => {
     if (!e.agentId) {
+      busy = true
       long = false
       turnTimer?.cancel()
       turnTimer = $.clock.after(LONG_TURN, () => { long = true })
@@ -866,6 +916,7 @@ export function register(on) {
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
     if (!e.agentId) {
+      busy = false
       // Whatever was stopped halfway never comes back, and mustn't be taken for a later request with the same words.
       for (const [id, call] of calls) if (!call.agentId) calls.delete(id)
       letGo($)
@@ -873,7 +924,7 @@ export function register(on) {
       turnTimer?.cancel()
       if (long && e.reason === 'answer') celebrate($, 'cheer')
       long = false
-      if (setup && e.reason === 'answer') await afterTurn($, e)
+      if (setup) await afterTurn($, e)
       if (has('whole') && e.reason === 'answer') lookBack($, e).catch(() => {})
     }
     return result
@@ -941,7 +992,8 @@ export function register(on) {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const below = await next(e)
-    const quiet = setup && !holding && !news && !offer && !fewer && !extra.length && !tip && !better
+    let change = null
+    const quiet = setup && !holding && !news && !offer && !fewer && !extra.length && !tip && !better && !(change = moved(setup))
     // Wherever he is in a command's line, he isn't here as well.
     // In the desktop app that goes for the moment he climbs back out too: an empty place for him pushed the chat up.
     const away = !(holding && e.surface === 'desktop') && (((loose || floats) && e.surface === 'desktop') || Boolean(rider.state))
@@ -983,8 +1035,15 @@ export function register(on) {
       : setup && !news && tip
       ? [
           Text({ wrap: 'wrap', children: [tip.text] }),
-          ...(tip.kind ? [Button({ key: 'tip-go', variant: 'primary', label: tip.label, onPress: () => tell($, tip.kind) })] : []),
-          Button({ key: 'tip-ok', label: tip.kind ? 'Not now' : 'OK', onPress: () => { tip = null; $.ui.invalidate('ui.render') } }),
+          ...(tip.kind ? [Button({ key: 'tip-go', variant: 'primary', label: tip.label, onPress: () => tell($, tip.say) })] : []),
+          ...(tip.undo ? [Button({ key: 'tip-undo', label: tip.undo, onPress: () => undoJob($) })] : []),
+          Button({ key: 'tip-ok', label: 'OK', onPress: () => { tip = null; $.ui.invalidate('ui.render') } }),
+        ]
+      : setup && !news && !offer && !better
+      ? [
+          Text({ wrap: 'wrap', children: [(change ??= moved(setup)).text] }),
+          ...(change.yes ? [Button({ key: 'moved-yes', variant: 'primary', label: change.yes, onPress: () => answerMoved($, change.id, true) })] : []),
+          Button({ key: 'moved-no', label: change.no, onPress: () => answerMoved($, change.id, false) }),
         ]
       : setup && !news && !offer
       ? [
@@ -1050,16 +1109,7 @@ export function register(on) {
       Text({ dimColor: true, wrap: 'wrap', children: [draft.check ? `${draft.tells ? DISCLOSE : `${ASKS_FIRST} Press Standard to be stopped only for money.`} Zonko saves none of it.` : 'Claude asks before each new kind of request, and I learn from your yeses. Everything ticked below always asks.'] }),
       ...(setup?.check ? [Text({ dimColor: true, children: [`This session: ${checked.quiet} ran without a pop-up, ${checked.asked} brought to you${checked.blind ? `, ${checked.blind} I couldn't check` : ''}.`] })] : []),
       gap(),
-      head('How well do you know Claude Code?'),
-      Box({
-        flexDirection: 'row', columnGap: 2,
-        children: Object.entries(LEVELS).map(([id, level]) => Button({
-          key: `level-${id}`, label: draft.level === id ? `✓ ${level.title}` : level.title,
-          onPress: () => { Object.assign(draft, { level: id, times: level.times, start: { ...level.start }, answers: { ...level.answers } }); redraw() },
-        })),
-      }),
-      Text({ dimColor: true, children: ['This fills in the choices below. Change any of them.'] }),
-      gap(),
+      ...(draft.check ? [] : [
       head('How many times should you allow something before Claude stops asking?'),
       Box({
         flexDirection: 'row', columnGap: 2,
@@ -1070,6 +1120,7 @@ export function register(on) {
       }),
       Text({ dimColor: true, children: ["Answer pop-ups with a one-time Yes. Claude's own “Always allow” saves a rule by itself, so I can't check it or undo it."] }),
       gap(),
+      ]),
       head('Always ask me about'),
       Text({ children: ['Money: payments, orders, crypto, buying domains, renting servers. Always on.'] }),
       ...ALWAYS.filter((a) => a.id !== 'money').map((a) => Button({
@@ -1078,35 +1129,10 @@ export function register(on) {
       })),
       Text({ dimColor: true, children: ["If you untick one, Claude's usual settings decide. It is still never learned."] }),
       gap(),
-      head('Extras, off until you tick them'),
-      ...EXTRAS.map((a) => Button({
-        key: `extra-${a.id}`, plain: true, label: `${draft.extras?.[a.id] ? '[x]' : '[ ]'} ${a.title}: ${a.text}`,
-        onPress: () => { draft.extras = { ...draft.extras, [a.id]: !draft.extras?.[a.id] }; redraw() },
-      })),
-      gap(),
-      Text({ children: [`Head start: ${chosen(START, draft.start)}. Standing answers: ${chosen(ANSWERS, draft.answers)}${draft.own.length ? `, and ${draft.own.length} of your own` : ''}.`] }),
-      Button({ key: 'more', plain: true, dimColor: true, label: more ? 'Hide these' : 'Change these', onPress: () => { more = !more; redraw() } }),
-      ...(more ? [
-        head('Offer me a head start in each project'),
-        ...START.map((a) => Button({
-          key: `start-${a.id}`, plain: true, label: `${draft.start[a.id] ? '[x]' : '[ ]'} ${a.title}`,
-          onPress: () => { draft.start[a.id] = !draft.start[a.id]; redraw() },
-        })),
-        head("Tell Claude my standing answers, so it asks fewer questions"),
-        ...ANSWERS.map((a) => Button({
-          key: `answer-${a.id}`, plain: true, label: `${draft.answers[a.id] ? '[x]' : '[ ]'} ${a.title}`,
-          onPress: () => { draft.answers[a.id] = !draft.answers[a.id]; redraw() },
-        })),
-        ...draft.own.map((text, i) => Box({
-          flexDirection: 'row', columnGap: 1,
-          children: [
-            Button({ key: `own-${i}`, label: 'Remove', onPress: () => { draft.own.splice(i, 1); redraw() } }),
-            Text({ wrap: 'wrap', children: [text] }),
-          ],
-        })),
-        Text({ dimColor: true, children: ['Add your own by typing /zonko answer, then what you want Claude to know.'] }),
-      ] : []),
-      gap(),
+      Button({
+        key: 'work', plain: true, label: `${WORK.every((id) => draft.extras?.[id]) ? '[x]' : WORK.some((id) => draft.extras?.[id]) ? '[-]' : '[ ]'} ${TITLE}: ${ABOUT}`,
+        onPress: () => { draft.extras = { ...draft.extras, ...all(!WORK.every((id) => draft.extras?.[id])) }; redraw() },
+      }),
       Button({
         key: 'hidden', plain: true, label: `${draft.hidden ? '[ ]' : '[x]'} Show Zonko`,
         onPress: () => { draft.hidden = !draft.hidden; redraw() },
@@ -1121,12 +1147,13 @@ export function register(on) {
         onPress: async () => {
           if (!draft.times) { $.ui.toast('Pick once, twice or three times first.'); return }
           const turnedOn = draft.check && !setup?.check
+          await $.store.set('better', WORK.some((id) => draft.extras?.[id]) ? 'yes' : 'no') // the switch was right there
           await begin($, draft)
           if (turnedOn) { fewer = 'switch'; redraw() }
         },
       }),
     ]
-    const offerRows = !setup
+    const offerRows = !setup || (setup.check && !offer)
       ? []
       : offer
       ? [

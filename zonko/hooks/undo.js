@@ -5,7 +5,7 @@ import { sensitive } from './classify.js'
 const TOOLS = ['Edit', 'Write', 'NotebookEdit']
 export const MOST_BYTES = 500_000 // one file
 export const MOST_TOTAL = 2_000_000 // all copies together. The store holds 4 MiB, and the learned rules live there too.
-export const MOST_COPIES = 40
+export const MOST_COPIES = 200
 
 const INDEX = 'copies' // [{ id, path, cwd, at, what, size, after }], oldest first
 const keyOf = (id) => `copy:${id}`
@@ -76,6 +76,40 @@ export async function copiesText($, cwd) {
 
 export async function restore($, cwd, which, anyway) {
   return inTurn(() => putBack($, cwd, which, anyway))
+}
+
+// A whole job at once: every file back to how it was before Claude's first edit of it. edits: { path, id }, oldest first.
+// A file that changed since, by the person or a command, is left alone. Returns what it did, and the edits that undo this in turn.
+export async function undoEdits($, cwd, edits) {
+  return inTurn(() => putJobBack($, cwd, edits))
+}
+
+async function putJobBack($, cwd, edits) {
+  const copies = new Map(((await $.store.get(INDEX)) ?? []).map((c) => [c.id, c]))
+  const files = new Map()
+  for (const edit of edits) files.set(plain(edit.path), [...(files.get(plain(edit.path)) ?? []), edit])
+  const done = [], left = [], back = [], ready = []
+  for (const [, list] of files) {
+    const name = nameOf(list[0].path, cwd)
+    const first = copies.get(list[0].id), last = copies.get(list.at(-1).id)
+    // Read them all before writing one, because putting back makes copies too, and the oldest make room for those.
+    const held = first && last ? await $.store.get(keyOf(first.id)) : null
+    if (held) ready.push({ name, first, last, held })
+    else left.push({ name, why: 'I have no copy from before this job' })
+  }
+  for (const { name, first, last, held } of ready) {
+    try {
+      const now = await look($, first.path)
+      if (now.no || now.state !== last.after) { left.push({ name, why: 'it changed again after Claude was done with it' }); continue }
+      if (now.base64 === held.base64) continue
+      if (held.base64 === null) await $.fs.remove(first.path)
+      else await $.fs.write(first.path, { base64: held.base64 })
+      const id = await add($, { path: first.path, base64: now.base64 }, cwd, 'put back')
+      done.push(name)
+      back.push({ path: first.path, id })
+    } catch (error) { left.push({ name, why: error.message }) }
+  }
+  return { done, left, back }
 }
 
 async function putBack($, cwd, which, anyway) {

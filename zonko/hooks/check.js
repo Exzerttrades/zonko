@@ -61,8 +61,10 @@ export function remember(asks, text, answering = '') {
 }
 
 // What the person asked for earlier in a chat that's opened again, from the chat itself. What a program put there is left out as far as it can be told.
+const BY_PROGRAM = /^\s*(?:<\/?[a-z]+(?:[-_][a-z]+)+[\s>]|\[(?:Request interrupted|SYSTEM|System)\b|Caveat:|This session is being continued|Another Claude session|Base directory for this skill)/
+export const theirs = (rows) => rows.filter((m) => m.role === 'user' && !m.toolResults?.length && m.text?.trim() && !BY_PROGRAM.test(m.text)).map((m) => m.text.trim())
 export function recall(rows, now) {
-  const said = rows.filter((m) => m.role === 'user' && !m.toolResults?.length && m.text?.trim() && !/^\s*(?:[<[]|Caveat:|This session is being continued|Another Claude session|Base directory for this skill)/.test(m.text)).map((m) => m.text.trim())
+  const said = theirs(rows)
   if (said.at(-1) === now.trim()) said.pop()
   return said.slice(-(MOST_ASKS - 1)).map((text) => ({ said: cut(text, MOST_ASK), answering: '', back: true }))
 }

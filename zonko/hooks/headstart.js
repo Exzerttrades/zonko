@@ -1,11 +1,6 @@
-// The head start: routine things a person can allow in one go for the project they're in.
+// The head start: routine things a person in cautious mode can allow in one go for the project they're in.
 import { narrowRule, sensitive } from './classify.js'
 import { behind } from './scripts.js'
-
-export const START = [
-  { id: 'checks', title: "This project's own tests, builds, checks and saved scripts" },
-  { id: 'docs', title: 'Reading well-known docs sites' },
-]
 
 // Reference sites whose pages are written by the project itself, not by visitors.
 const DOCS = ['developer.mozilla.org', 'docs.python.org', 'nodejs.org', 'react.dev', 'nextjs.org', 'www.typescriptlang.org', 'vite.dev', 'tailwindcss.com', 'doc.rust-lang.org', 'go.dev', 'learn.microsoft.com', 'code.claude.com']

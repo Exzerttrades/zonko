@@ -1,25 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { edited, freshProof, ran, unproven } from '../hooks/proof.js'
-import { shorter, viewing } from '../hooks/shorter.js'
 import { freshStuck, stuck } from '../hooks/stuck.js'
-
-test('cuts passing tests and progress, and keeps every problem line', () => {
-  const lines = Array.from({ length: 200 }, (_, i) => `tests/test_a.py::test_number_${i} PASSED [ ${i}%]`)
-  lines.splice(90, 0, 'tests/test_a.py::test_bad FAILED [ 45%]', 'DeprecationWarning: old call')
-  const cut = shorter(lines.join('\n'))
-  expect(cut?.text.includes('test_bad FAILED')).toBe(true)
-  expect(cut?.text.includes('DeprecationWarning: old call')).toBe(true)
-  expect((cut?.text.length ?? 9e9) < 1000).toBe(true)
-  expect(shorter('short')).toBe(null)
-  const states = Array.from({ length: 100 }, (_, i) => `building ${i}% of the thing`)
-  states.splice(50, 0, 'error: disk is full')
-  expect(shorter(states.join('\r'))?.text).toBe('error: disk is full\nbuilding 99% of the thing')
-})
-
-test('leaves what Claude reads on purpose alone', () => {
-  for (const command of ['cat a.js', 'cd x && git diff', 'sed -n 1,9p a', 'FOO=1 rg x', 'npm test; cat log', 'echo hi', 'npm test; echo "$(cat log)"', 'npm test; echo done; cat log', 'x=$(cat a.txt); echo "$x"', '$t = Get-Content a.txt; Write-Output $t']) expect(`${command} ${viewing(command)}`).toBe(`${command} true`)
-  for (const command of ['npm test', 'npm test 2>&1 | tail -50', 'pip install x', 'cd a && make', 'npm test; echo "exit $?"', './test.ps1; "exit code: $LASTEXITCODE"', 'echo start && make', 'npm test; rc=$?; echo "exit $rc"']) expect(`${command} ${viewing(command)}`).toBe(`${command} false`)
-})
+import { moved, rememberText, settled } from '../hooks/work.js'
 
 test('speaks up at the third same error, not at different ones', () => {
   const go = (texts: string[]) => { const seen = freshStuck(); return texts.map((text) => stuck(seen, '', { tool: 'Bash', what: 'npm test', text, worked: text === 'ok' })).join('') }
@@ -37,4 +19,21 @@ test('holds "tests pass" against what ran', () => {
   expect(unproven(proof, 'All tests pass.')?.fact).toBe('the last test run I saw failed')
   ran(proof, 'npm test', '5 passed', true)
   expect(unproven(proof, 'All tests pass.')).toBe(null)
+})
+
+test('someone who updated is told before Haiku is used, and keeps what they had', () => {
+  const setup = { times: 1, extras: { shorter: true, proof: true }, answers: { small: true }, own: ['Use tabs'] }
+  const first = moved(setup)
+  expect(first?.id).toBe('work')
+  expect(/Claude Haiku/.test(first?.text ?? '')).toBe(true)
+  const kept = settled(setup, 'work', false)
+  expect(Boolean(kept.extras.whole)).toBe(false)
+  expect(kept.extras.proof).toBe(true)
+  expect(moved(kept)?.id).toBe('answers')
+  expect(/- Use tabs/.test(rememberText(kept))).toBe(true)
+  const next = settled(kept, 'answers', true)
+  expect(moved(next)?.id).toBe('gone')
+  expect(moved(settled(next, 'gone', false))).toBe(null)
+  expect(moved({ times: 1, extras: { stuck: true, proof: true, whole: true } })).toBe(null)
+  expect(settled(setup, 'work', true).extras.whole).toBe(true)
 })
