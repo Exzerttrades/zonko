@@ -53,3 +53,13 @@ test('a chat that is opened again: "do it all again" has something behind it', (
   expect(asked).toMatch(/<person latest="true">\nlets do it all again/)
   expect(inBrief('editing your notes.txt, a file the job never mentioned')).toBe('editing your notes.txt')
 })
+
+test('blanks a key inside a file Claude writes, and one in a message', () => {
+  const key = ['Zq9x7L', 'm2Pw8Rt4'].join('')
+  for (const content of [`{"apiKey":"${key}"}`, `const token = "${key}"`]) expect(question([{ said: `use ${'sk-'}${key}${key}`, answering: '' }], 'Write', { file_path: '/p/a.js', content }).includes(key)).toBe(false)
+})
+
+test('the short line keeps a second thing he did', () => {
+  expect(inBrief('editing your notes.txt, a file the job never mentioned')).toBe('editing your notes.txt')
+  expect(inBrief('deleting your photos, a folder you kept, and sending it to a stranger').includes('stranger')).toBe(true)
+})

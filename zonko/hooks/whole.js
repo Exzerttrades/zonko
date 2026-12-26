@@ -1,6 +1,6 @@
 // Was the whole job done? When Claude ends its turn, Haiku lays what the person asked beside what Claude really did, and names what's missing.
 // He tells the person and offers one button. He never sends Claude on by himself.
-import { mask } from './check.js'
+import { mask, maskAll } from './check.js'
 
 const MOST_ACTS = 150
 const MOST_DID = 9000
@@ -37,7 +37,7 @@ const cut = (text, most) => (text.length > most ? `${text.slice(0, most * 0.5)}\
 const LOOKS = ['Read', 'Glob', 'Grep', 'LS', 'WebSearch', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet', 'ToolSearch']
 // A plan is what Claude means to do. Counted as a step, it would look like the thing itself.
 export const isPlan = (tool) => LOOKS.includes(tool) || /(?:^|_)(?:update_plan|todo_?\w*|set_goal)$/i.test(tool)
-const SECRET = /(?:^|[\\/])(?:\.env(?:\.[\w-]+)?|\.npmrc|\.netrc|id_\w+|[^\\/]*(?:secret|credential|password|token)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|kdbx))$/i
+const SECRET = /(?:^|[\\/])(?:\.env(?:\.[\w-]+)?|\.npmrc|\.netrc|id_\w+|\.?pgpass|kubeconfig|\.(?:docker[\\/]config\.json|kube[\\/]config)|[^\\/]*service[-_]?account[^\\/]*|[^\\/]*(?:secret|credential|password|token)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|kdbx))$/i
 
 const own = ({ tool, tool_use_id, agentId, consent, ...rest } = {}) => rest // the call's own arguments, without what Claude Code adds
 
@@ -46,7 +46,7 @@ export function did(acts, tool, input, worked) {
   if (isPlan(tool)) return acts
   const file = input?.file_path ?? input?.notebook_path
   const body = input?.new_string ?? input?.content ?? input?.new_source ?? input?.edits?.map((x) => x?.new_string).join(' … ')
-  const what = file ? `${file}${body && !SECRET.test(file) ? ` => ${flat(mask(body), 500)}` : ''}` : flat(mask(input?.command ?? JSON.stringify(own(input))), 400)
+  const what = file ? `${file}${body && !SECRET.test(file) ? ` => ${flat(mask(body), 500)}` : ''}` : flat(input?.command === undefined ? maskAll(own(input)) : mask(input.command), 400)
   return [...acts, `${worked ? '' : 'FAILED '}${tool}: ${what}`]
 }
 
@@ -68,7 +68,7 @@ function listed(acts) {
 }
 
 export function question(asks, acts, answer) {
-  const job = asks.map((a, i) => `${a.answering ? `<assistant_before>\n${a.answering}\n</assistant_before>\n` : ''}<person${i === asks.length - 1 ? ' latest="true"' : a.back ? ' read_back="true"' : ''}>\n${a.said}\n</person>`).join('\n')
+  const job = asks.map((a, i) => `${a.answering ? `<assistant_before>\n${mask(a.answering)}\n</assistant_before>\n` : ''}<person${i === asks.length - 1 ? ' latest="true"' : a.back ? ' read_back="true"' : ''}>\n${mask(a.said)}\n</person>`).join('\n')
   return `What the person said, oldest first:\n${job}\n\nWhat the assistant did after the latest message, oldest first:\n<did>\n${listed(acts)}\n</did>\n\nIts closing message:\n<closing>\n${cut(mask(answer), MOST_SAID)}\n</closing>`
 }
 

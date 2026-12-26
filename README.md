@@ -154,6 +154,8 @@ Run `claude plugin marketplace update zonko`, then `claude plugin update zonko@z
 
 **0.15.1** makes him about twice as quick to draw inside a command's line, so he stays smooth in a wide window.
 
+**0.16.1** blanks out more kinds of keys and passwords before Haiku sees anything, including ones inside files Claude writes and in your own messages. The short line about something you didn't ask for no longer leaves out a second thing it did.
+
 **0.16.0** adds a seventh extra: when Claude finishes a bigger job, Zonko looks for parts of your request that were left out. It's off until you tick it. Zonko himself is drawn with about a third fewer pieces inside a command's line, so he moves more smoothly, and he's easier to spot while he jumps. In a chat you open again he reads back up to five of your earlier messages from it, so "do it all again" makes sense to him. What ran without being asked for is one short line now. Keys and passwords written into a command or script are blanked out before Haiku sees any of it. He goes by their shape, so an unusual one can slip through.
 
 **0.15.3** fixes the extra that cuts noise from command output. It could shorten a file that a command had read into a variable first, and now leaves that alone.
