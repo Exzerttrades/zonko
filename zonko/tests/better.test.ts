@@ -17,8 +17,8 @@ test('cuts passing tests and progress, and keeps every problem line', () => {
 })
 
 test('leaves what Claude reads on purpose alone', () => {
-  for (const command of ['cat a.js', 'cd x && git diff', 'sed -n 1,9p a', 'FOO=1 rg x', 'npm test; cat log', 'echo hi', 'npm test; echo "$(cat log)"', 'npm test; echo done; cat log']) expect(`${command} ${viewing(command)}`).toBe(`${command} true`)
-  for (const command of ['npm test', 'npm test 2>&1 | tail -50', 'pip install x', 'cd a && make', 'npm test; echo "exit $?"', './test.ps1; "exit code: $LASTEXITCODE"', 'echo start && make']) expect(`${command} ${viewing(command)}`).toBe(`${command} false`)
+  for (const command of ['cat a.js', 'cd x && git diff', 'sed -n 1,9p a', 'FOO=1 rg x', 'npm test; cat log', 'echo hi', 'npm test; echo "$(cat log)"', 'npm test; echo done; cat log', 'x=$(cat a.txt); echo "$x"', '$t = Get-Content a.txt; Write-Output $t']) expect(`${command} ${viewing(command)}`).toBe(`${command} true`)
+  for (const command of ['npm test', 'npm test 2>&1 | tail -50', 'pip install x', 'cd a && make', 'npm test; echo "exit $?"', './test.ps1; "exit code: $LASTEXITCODE"', 'echo start && make', 'npm test; rc=$?; echo "exit $rc"']) expect(`${command} ${viewing(command)}`).toBe(`${command} false`)
 })
 
 test('speaks up at the third same error, not at different ones', () => {

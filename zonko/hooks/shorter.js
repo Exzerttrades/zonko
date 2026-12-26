@@ -54,10 +54,14 @@ export function shorter(text) {
 
 // Output that is the content of something, which Claude may be about to edit or quote. That stays exactly as it was.
 const VIEW = /^(?:sudo )?(?:cat|bat|sed|awk|head|tail|less|more|nl|grep|egrep|rg|ag|jq|yq|xxd|od|hexdump|strings|diff|find|fd|ls|tree|echo|printf|env|printenv|type|Get-Content|gc|Select-String|git (?:-C \S+ )?(?:diff|show|log|blame|grep|status|cat-file)|gh (?:api|pr|issue)|curl|wget|sqlite3|psql|mysql)\b/i
-// A plain echo beside the real command only says a word of its own, like `npm test; echo "exit $?"`.
-const SAYS = /^(?:echo|printf|Write-Output|Write-Host)\b(?!.*(?:\$\(|`|[|<>]))|^(['"])[^'"]*\1$/i
+// A plain echo beside the real command only says a word of its own, like `npm test; echo "exit $?"`. With anything else in it, such as
+// `x=$(cat notes.txt); echo "$x"`, it may be showing a file.
+const ECHO = /^(?:echo|printf|Write-Output|Write-Host)\b/i, CODE = /\$(?:\?|LASTEXITCODE\b|PIPESTATUS\b|\{(?:\?|PIPESTATUS(?:\[[^\]]*\])?)\})/gi
 export function viewing(command) {
   const parts = String(command ?? '').split(/&&|\|\||;|\n/).map((part) => part.trim().replace(/^(?:\w+=\S* )+/, '')).filter(Boolean)
-  const real = parts.filter((part) => !SAYS.test(part))
-  return !real.length || real.some((part) => VIEW.test(part))
+  // rc=$? only holds an exit code as well.
+  const codes = new Set(parts.map((part) => part.replace(CODE, '#').match(/^\$?(\w+)\s*=\s*"?#"?$/)?.[1]).filter(Boolean))
+  const says = (part) => /^(['"])[^'"]*\1$/.test(part) || (ECHO.test(part) && !/[$`|<>]/.test(part.replace(CODE, '').replace(/\$(?:\{(\w+)\}|(\w+))/g, (all, a, b) => (codes.has(a ?? b) ? '' : all))))
+  const real = parts.filter((part) => !says(part))
+  return !real.length || real.some((part) => VIEW.test(part) || ECHO.test(part))
 }

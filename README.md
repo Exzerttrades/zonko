@@ -153,6 +153,8 @@ Run `claude plugin marketplace update zonko`, then `claude plugin update zonko@z
 
 **0.15.1** makes him about twice as quick to draw inside a command's line, so he stays smooth in a wide window.
 
+**0.15.3** fixes the extra that cuts noise from command output. It could shorten a file that a command had read into a variable first, and now leaves that alone.
+
 **0.15.2** also cuts noise when Claude adds a word of its own to a command, such as an exit code. The three extras that watch Claude no longer claim to save usage: in 12 test runs on small jobs they had nothing to do. The README has an install for people with only the desktop app.
 
 **0.15.0** is the big one. In the standard way only money pops up now. If Claude does something you didn't ask for, it runs and Zonko tells you after. He roams the chat in the desktop app, and dives into the line of a command while it runs. Six extras are new, all off until you tick them. Three of them watch how Claude works: less noise from commands, a nudge when Claude is stuck, and a check when it says "done". He also recognises far more ways to spend money. If you're updating, your settings stay as they were.
