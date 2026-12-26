@@ -127,6 +127,8 @@ These groups are recognised by how commands are normally written, so an unusual 
 
 Run `claude plugin marketplace update zonko`, then `claude plugin update zonko@zonko`, and start a new session. On Windows you can also download the zip again and double-click **Install**.
 
+**0.12.2** recognises more ways to delete files in PowerShell, and a learned `npm install` asks again when the project's package registry changes.
+
 **0.12.1** fixes safety gaps. If you use cautious mode, update. A learned `npm install` now asks again when the project's install scripts or packages change. Scripts are read from the folder they really run in. Switching to cautious in one chat now holds in chats that were already open. More kinds of password files are recognised. `/zonko undo all` leaves rules you made yourself alone.
 
 ## Read the code

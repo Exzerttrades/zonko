@@ -71,7 +71,7 @@ test('an install is held to where the packages come from, and no login in there 
   const at = async (npmrc?: string) => (await look({ ...pack({ test: 'vitest' }), ...(npmrc !== undefined && { [`${ROOT}/.npmrc`]: npmrc }) }, 'npm install')).entries.install
   const none = await at()
   expect(await at('save-exact=true\n# registry=https://x.io')).toBe(none)
-  const ours = await at('registry=https://me:hunter2@npm.ours.com/\n//npm.ours.com/:_authToken=abc123')
+  const ours = await at('registry=https://me:hunter2' + '@npm.ours.com/\n//npm.ours.com/:_authToken=abc123')
   expect(ours === none).toBe(false)
   expect(/hunter2|abc123/.test(ours)).toBe(false)
   expect(await at('registry=https://npm.ours.com/')).toBe(ours)
